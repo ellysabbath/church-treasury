@@ -44,17 +44,20 @@
   }
 }
 
-html, body, #root { height: 100%; overflow: hidden; }
-
-/* Scrollbar — blue tint, thin */
-.scroll-blue::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-blue::-webkit-scrollbar-thumb {
-  background: #bfdbfe; border-radius: 6px;
+/* ===== MUHIMU ===== */
+/* html/body/#root: ruhusu scroll kwa landing page */
+html {
+  scroll-behavior: smooth;
 }
+html, body, #root {
+  min-height: 100%;
+}
+/* Hakuna overflow: hidden hapa — acha kurasa zote ziweze kuscroll */
+
+.scroll-blue::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-blue::-webkit-scrollbar-thumb { background: #bfdbfe; border-radius: 6px; }
 .scroll-blue::-webkit-scrollbar-thumb:hover { background: #93c5fd; }
 .scroll-blue::-webkit-scrollbar-track { background: transparent; }
-
-/* Firefox */
 .scroll-blue { scrollbar-width: thin; scrollbar-color: #bfdbfe transparent; }
 
 @media print {

@@ -4,63 +4,65 @@ import Layout from "./components/Layout";
 import { ensureChurches } from "./lib/churches";
 import { autoBackupWeekly } from "./lib/backup";
 
-// Public
+// ===== PUBLIC (bila Layout) =====
+import Landing from "./pages/Landing";
+import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 
-// Core
+// ===== CORE =====
 import Dashboard from "./pages/Dashboard";
 import Profile from "./pages/Profile";
 import Search from "./pages/Search";
 import About from "./pages/settings/About";
 import SettingsPage from "./pages/settings/Settings";
 
-// Multi-church
+// ===== MULTI-CHURCH =====
 import Churches from "./pages/churches/Churches";
 import MtaaDashboard from "./pages/mtaa/MtaaDashboard";
 
-// Entries
+// ===== ENTRIES =====
 import SabbathEntries from "./pages/entries/SabbathEntries";
 import EntryNew from "./pages/entries/EntryNew";
 import EntryDetail from "./pages/entries/EntryDetail";
 import EntryHistory from "./pages/entries/EntryHistory";
 
-// SEC
+// ===== SEC =====
 import SecOverview from "./pages/sec/SecOverview";
 import SecSubmissions from "./pages/sec/SecSubmissions";
 import SecSpecialOfferings from "./pages/sec/SecSpecialOfferings";
 
-// Church accounts
+// ===== CHURCH =====
 import AccountsOverview from "./pages/church/AccountsOverview";
 import AccountDetail from "./pages/church/AccountDetail";
 import Expenses from "./pages/church/Expenses";
 import ExpenseNew from "./pages/church/ExpenseNew";
 import BankCash from "./pages/church/BankCash";
 
-// Statements
+// ===== STATEMENTS (sahihi: pages/statements) =====
 import FinancialStatement from "./statements/FinancialStatement";
 import Comparisons from "./statements/Comparisons";
 import PrintStatement from "./statements/PrintStatement";
 
-// Reports
+// ===== REPORTS =====
 import SecMonthlyReport from "./pages/reports/SecMonthlyReport";
 import Reminders from "./pages/reports/Reminders";
 import ReportsArchive from "./pages/reports/ReportsArchive";
 import DepartmentReports from "./pages/reports/DepartmentReports";
 
-// Requisitions
+// ===== REQUISITIONS =====
 import RequisitionList from "./pages/requisitions/RequisitionList";
 import RequisitionNew from "./pages/requisitions/RequisitionNew";
 import RequisitionDetail from "./pages/requisitions/RequisitionDetail";
 import RequisitionAttachments from "./pages/requisitions/RequisitionAttachments";
 
-// Budget
+// ===== BUDGET =====
 import BudgetList from "./pages/budget/BudgetList";
 import BudgetNew from "./pages/budget/BudgetNew";
 import BudgetMonthlySplit from "./pages/budget/BudgetMonthlySplit";
 import BudgetTracking from "./pages/budget/BudgetTracking";
 import BudgetTransfers from "./pages/budget/BudgetTransfers";
 
-// Users & security
+// ===== USERS & SECURITY =====
 import Users from "./pages/users/Users";
 import Permissions from "./pages/users/Permissions";
 import AuditLog from "./pages/security/AuditLog";
@@ -73,10 +75,15 @@ export default function App() {
   }, []);
 
   return (
-    <Layout>
-      <Routes>
-        {/* Overview */}
-        <Route path="/" element={<Dashboard />} />
+    <Routes>
+      {/* ===== PUBLIC — BILA SIDEBAR ===== */}
+      <Route path="/" element={<Landing />} />
+      <Route path="/landing" element={<Landing />} />
+      <Route path="/login" element={<Login />} />
+
+      {/* ===== APP — NA SIDEBAR (Layout + Outlet) ===== */}
+      <Route element={<Layout />}>
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/mtaa" element={<MtaaDashboard />} />
         <Route path="/churches" element={<Churches />} />
         <Route path="/profile" element={<Profile />} />
@@ -135,7 +142,7 @@ export default function App() {
         <Route path="/about" element={<About />} />
 
         <Route path="*" element={<NotFound />} />
-      </Routes>
-    </Layout>
+      </Route>
+    </Routes>
   );
 }
