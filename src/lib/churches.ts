@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { storage } from "./storage";
-import { currentUser } from "./auth";
 import type { Church } from "../types";
 
 const KEY = "churches";
@@ -38,8 +37,7 @@ export const seedChurches: Church[] = [
 export function ensureChurches() {
   if (!localStorage.getItem("lcts:churches")) storage.set(KEY, seedChurches);
   if (!localStorage.getItem("lcts:activeChurchId")) {
-    const me = currentUser();
-    storage.set(KEY_ACTIVE, me?.churchId ?? seedChurches[0].id);
+    storage.set(KEY_ACTIVE, seedChurches[0].id);
   }
 }
 
@@ -53,14 +51,11 @@ export function getChurch(id: string | undefined | null): Church | null {
 }
 
 export function getActiveChurchId(): string {
-  const me = currentUser();
-  if (me?.churchId) return me.churchId;
   return storage.get<string>(KEY_ACTIVE, seedChurches[0].id);
 }
 
 export function setActiveChurchId(id: string) {
-  const me = currentUser();
-  if (me?.role === "MTAa_PASTOR") storage.set(KEY_ACTIVE, id);
+  storage.set(KEY_ACTIVE, id);
 }
 
 export function saveChurch(church: Church) {
@@ -91,16 +86,13 @@ export function useActiveChurch(): [Church, (id: string) => void, Church[], bool
     return () => window.removeEventListener("lcts:changed", load);
   }, []);
 
-  const me = currentUser();
-  const canSwitch = me?.role === "MTAa_PASTOR";
-
   const church = getChurch(id) ?? list[0];
 
   const set = (nextId: string) => {
-    if (!canSwitch) return;
     setActiveChurchId(nextId);
     setId(nextId);
   };
 
-  return [church, set, list, canSwitch];
+  // Always true — no restrictions
+  return [church, set, list, true];
 }

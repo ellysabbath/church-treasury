@@ -20,8 +20,6 @@ type Group = { title: string; items: Item[]; roles?: string[] };
 const groups: Group[] = [
   { title: "Overview", items: [
     { to: "/", label: "Dashboard", Icon: FiHome },
-  ]},
-  { title: "Mtaa", roles: ["MTAa_PASTOR"], items: [
     { to: "/mtaa", label: "Mtaa Dashboard", Icon: FiLayers },
     { to: "/churches", label: "Makanisa", Icon: FiHome },
   ]},

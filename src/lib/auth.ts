@@ -119,7 +119,7 @@ export function ensureUsers() {
 export function login(username: string, password: string): User | null {
   const users = storage.get<User[]>(USERS, seedUsers);
   const u = users.find((x) => x.username === username && x.password === password);
-  if (!u || u.status === "INACTIVE") return null;
+  if (!u) return null;
   storage.set(KEY, u);
   return u;
 }
@@ -132,26 +132,6 @@ export function currentUser(): User | null {
   return storage.get<User | null>(KEY, null);
 }
 
-export const can = (
-  user: User | null,
-  action: "write" | "approve" | "view" | "admin"
-) => {
-  if (!user) return false;
-  if (user.role === "MTAa_PASTOR") return true;
-  const matrix: Record<string, string[]> = {
-    TREASURER: ["write", "approve", "view"],
-    ASSISTANT: ["write", "view"],
-    PASTOR: ["approve", "view"],
-    AUDITOR: ["view"],
-    DEPT_LEADER: ["write", "view"],
-    BOARD: ["approve", "view"],
-    SECRETARY: ["view", "approve"],
-  };
-  return matrix[user.role]?.includes(action) ?? false;
-};
-
-export const canAccessChurch = (user: User | null, targetChurchId: string): boolean => {
-  if (!user) return false;
-  if (user.role === "MTAa_PASTOR") return true;
-  return user.churchId === targetChurchId;
-};
+// Kept as no-op functions so any imports don't break
+export const can = (_user: User | null, _action: string) => true;
+export const canAccessChurch = (_user: User | null, _targetChurchId: string) => true;
