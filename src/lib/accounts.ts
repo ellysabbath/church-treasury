@@ -1,0 +1,25 @@
+import type { Department } from "../types";
+
+export const ACCOUNTS: Department[] = [
+  { id: "sadaka",   name: "Sadaka 50% Kila Sabato",        description: "Auto-calculated from Sadaka total", isAutoSadaka: true },
+  { id: "ujenzi",   name: "Ujenzi na Ukarabati",           description: "Building, painting, roofing, chairs" },
+  { id: "wahitaji", name: "Wahitaji",                      description: "Widows, orphans, sick" },
+  { id: "kwaya",    name: "Kwaya",                         description: "Choir robes, trips, training" },
+  { id: "mashemasi",name: "Huduma ya Mashemasi",           description: "Deacon services, cleaning" },
+  { id: "dorcas",   name: "Dorcas",                        description: "Women's ministry" },
+  { id: "amo",      name: "AMO",                           description: "Adventist Men Organization" },
+  { id: "vijana",   name: "Vijana",                        description: "AY, youth camps, training" },
+  { id: "wanawake", name: "Wanawake",                      description: "Women's ministry" },
+  { id: "mahubiri", name: "Mahubiri",                      description: "Evangelism, seminars" },
+  { id: "miradi",   name: "Miradi ya Kanisa",              description: "Approved special projects" },
+  { id: "pf",       name: "PF (Pathfinder)",               description: "PF uniforms, camp" },
+  { id: "wavumbuzi",name: "Wavumbuzi",                     description: "Adventurers" },
+  { id: "mabalozi", name: "Mabalozi",                      description: "Ambassadors" },
+  { id: "watoto",   name: "Watoto",                        description: "Children's Sabbath school" },
+  { id: "afya",     name: "Afya na Huduma Wezeshi",        description: "Health & community services" },
+  { id: "roho",     name: "Roho na Sauti ya Unabii",       description: "Spirit of Prophecy books" },
+  { id: "elimu",    name: "Elimu ya Kiadventista",         description: "Adventist education, fees" },
+  { id: "familia",  name: "Familia",                       description: "Family, marriage, parenting" },
+  { id: "mawasiliano", name: "Mawasiliano",                description: "Communications, media, audio" },
+  { id: "makambi",  name: "Michango ya Makambi",           description: "Local church camp contributions" },
+];
