@@ -1,19 +1,21 @@
 import { useStore } from "../lib/useStore";
-import { storage, defaultSettings } from "../lib/storage";
+import { useActiveChurch } from "../lib/churches";
 import { SEC_BREAKDOWN, currentMonth } from "../lib/compute";
 import { money } from "../lib/format";
-import type { SabbathEntry, Settings } from "../types";
+import type { SabbathEntry } from "../types";
 
 export default function PrintStatement() {
-  const [entries] = useStore<SabbathEntry[]>("entries", []);
-  const s = storage.get<Settings>("settings", defaultSettings);
+  const [church] = useActiveChurch();
+  const [all] = useStore<SabbathEntry[]>("entries", []);
+  const entries = all.filter((e) => e.churchId === church.id);
   const b = SEC_BREAKDOWN(entries.filter((e) => e.month === currentMonth()));
+
   return (
     <div className="space-y-4">
       <button className="btn print:hidden" onClick={() => window.print()}>Chapisha</button>
       <div className="card">
-        <h2 className="text-xl font-bold">{s.churchName}</h2>
-        <p className="text-sm text-slate-600">{s.churchAddress}</p>
+        <h2 className="text-xl font-bold">{church.name}</h2>
+        <p className="text-sm text-slate-600">{church.address}</p>
         <p className="text-sm">Mwezi: {currentMonth()}</p>
         <table className="w-full mt-4 text-sm">
           <tbody>
@@ -25,9 +27,9 @@ export default function PrintStatement() {
           </tbody>
         </table>
         <div className="mt-10 grid grid-cols-3 gap-6 text-xs text-center">
-          <div className="border-t pt-1">{s.treasurer}<br/>Mweka Hazina</div>
-          <div className="border-t pt-1">{s.pastor}<br/>Mchungaji</div>
-          <div className="border-t pt-1">{s.boardSecretary}<br/>Katibu</div>
+          <div className="border-t pt-1">Mweka Hazina</div>
+          <div className="border-t pt-1">Mchungaji</div>
+          <div className="border-t pt-1">Katibu</div>
         </div>
       </div>
     </div>

@@ -1,13 +1,23 @@
-export default function StatCard({ label, value, tone = "slate" }: { label: string; value: string; tone?: "slate" | "green" | "red" | "blue" | "yellow" }) {
+export default function StatCard({
+  label,
+  value,
+  tone = "slate",
+}: {
+  label: string;
+  value: string;
+  tone?: "slate" | "green" | "red" | "blue" | "yellow";
+}) {
   const toneMap = {
-    slate: "bg-white", green: "bg-green-50 border-green-200",
-    red: "bg-red-50 border-red-200", blue: "bg-blue-50 border-blue-200",
-    yellow: "bg-yellow-50 border-yellow-200",
+    slate: "bg-white border-slate-200",
+    green: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    red: "bg-red-50 border-red-200 text-red-800",
+    blue: "bg-brand-50 border-brand-200 text-brand-800",
+    yellow: "bg-amber-50 border-amber-200 text-amber-800",
   };
   return (
-    <div className={`rounded-lg border p-4 ${toneMap[tone]}`}>
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className="text-xl font-semibold mt-1">{value}</div>
+    <div className={`rounded-xl border p-4 shadow-sm ${toneMap[tone]}`}>
+      <div className="text-xs font-medium opacity-70">{label}</div>
+      <div className="text-lg font-bold mt-1">{value}</div>
     </div>
   );
 }

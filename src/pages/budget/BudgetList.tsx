@@ -11,13 +11,16 @@ export default function BudgetList() {
         <h1 className="page-title">Bajeti za Mwaka</h1>
         <Link to="/budget/new" className="btn-primary">+ Bajeti Mpya</Link>
       </div>
-      {years.length === 0 ? <div className="card">Hakuna bajeti bado.</div> :
+      {years.length === 0 ? (
+        <div className="card">Hakuna bajeti bado.</div>
+      ) : (
         years.map((y) => (
           <div key={y} className="card flex justify-between">
             <span className="font-semibold">Mwaka {y}</span>
             <span>{Object.keys(budgets[y]).length} idara</span>
           </div>
-        ))}
+        ))
+      )}
     </div>
   );
 }

@@ -1,21 +1,16 @@
 import { useMemo, useState } from "react";
-import {
-  FiGift, FiCalendar, FiSearch, FiInbox,
-  FiFilter, FiDollarSign, FiTag,
-} from "react-icons/fi";
+import { FiGift, FiCalendar, FiSearch, FiInbox, FiFilter, FiDollarSign, FiTag } from "react-icons/fi";
 import { useStore } from "../../lib/useStore";
+import { useActiveChurch } from "../../lib/churches";
 import { money, currentMonth } from "../../lib/format";
 import type { SabbathEntry } from "../../types";
 
-type Row = {
-  id: string;
-  month: string;
-  name: string;
-  amount: number;
-};
+type Row = { id: string; month: string; name: string; amount: number };
 
 export default function SecSpecialOfferings() {
-  const [entries] = useStore<SabbathEntry[]>("entries", []);
+  const [church] = useActiveChurch();
+  const [all] = useStore<SabbathEntry[]>("entries", []);
+  const entries = all.filter((e) => e.churchId === church.id);
   const [month, setMonth] = useState(currentMonth());
   const [q, setQ] = useState("");
 
@@ -23,21 +18,13 @@ export default function SecSpecialOfferings() {
     const rows: Row[] = [];
     entries.forEach((e) =>
       e.specialOfferings.forEach((s, i) =>
-        rows.push({
-          id: `${e.id}-${i}`,
-          month: e.month,
-          name: s.name || "Bila jina",
-          amount: s.amount,
-        })
+        rows.push({ id: `${e.id}-${i}`, month: e.month, name: s.name || "Bila jina", amount: s.amount })
       )
     );
     return rows.sort((a, b) => (a.month < b.month ? 1 : -1));
   }, [entries]);
 
-  const months = useMemo(
-    () => Array.from(new Set(allRows.map((r) => r.month))).sort().reverse(),
-    [allRows]
-  );
+  const months = useMemo(() => Array.from(new Set(allRows.map((r) => r.month))).sort().reverse(), [allRows]);
 
   const filtered = useMemo(
     () =>
@@ -49,47 +36,35 @@ export default function SecSpecialOfferings() {
     [allRows, month, q]
   );
 
-  const grandTotal = useMemo(
-    () => filtered.reduce((s, r) => s + r.amount, 0),
-    [filtered]
-  );
-
-  const totalFor = (m: string) =>
-    allRows.filter((r) => r.month === m).reduce((s, r) => s + r.amount, 0);
+  const grandTotal = useMemo(() => filtered.reduce((s, r) => s + r.amount, 0), [filtered]);
+  const totalFor = (m: string) => allRows.filter((r) => r.month === m).reduce((s, r) => s + r.amount, 0);
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div className="flex items-center gap-2">
           <FiGift className="text-brand-600" size={22} />
-          <h1 className="page-title mb-0">Sadaka Maalum za SEC</h1>
+          <div>
+            <h1 className="page-title mb-0">Sadaka Maalum za SEC</h1>
+            <p className="text-xs text-slate-500">{church.name}</p>
+          </div>
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-lg px-2.5 py-1 w-fit">
-          <FiTag size={14} />
-          {filtered.length} rekodi
+          <FiTag size={14} /> {filtered.length} rekodi
         </span>
       </div>
 
-      {/* Filters */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-col sm:flex-row gap-2">
         <div className="flex items-center gap-2">
           <FiCalendar className="text-slate-400" size={16} />
-          <select
-            className="input sm:max-w-[180px]"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-          >
+          <select className="input sm:max-w-[180px]" value={month} onChange={(e) => setMonth(e.target.value)}>
             <option value="">Miezi yote</option>
             {months.map((m) => (
-              <option key={m} value={m}>
-                {m} — {money(totalFor(m))}
-              </option>
+              <option key={m} value={m}>{m} — {money(totalFor(m))}</option>
             ))}
           </select>
         </div>
-        <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3
-                        focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400 transition">
+        <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3 focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400 transition">
           <FiSearch className="text-slate-400" />
           <input
             value={q}
@@ -100,24 +75,19 @@ export default function SecSpecialOfferings() {
         </div>
       </div>
 
-      {/* Summary strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl shadow-sm p-4">
           <div className="text-xs opacity-90 flex items-center gap-1">
             <FiDollarSign size={14} /> Jumla ya Sadaka Maalum
           </div>
           <div className="text-2xl font-bold mt-1">{money(grandTotal)}</div>
-          <div className="text-[11px] opacity-80 mt-0.5">
-            {month ? `Mwezi: ${month}` : "Miezi yote"}
-          </div>
+          <div className="text-[11px] opacity-80 mt-0.5">{month ? `Mwezi: ${month}` : "Miezi yote"}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
           <div className="text-xs text-slate-500 flex items-center gap-1">
             <FiGift size={14} /> Aina za Sadaka
           </div>
-          <div className="text-2xl font-bold mt-1 text-slate-800">
-            {new Set(filtered.map((r) => r.name)).size}
-          </div>
+          <div className="text-2xl font-bold mt-1 text-slate-800">{new Set(filtered.map((r) => r.name)).size}</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
           <div className="text-xs text-slate-500 flex items-center gap-1">
@@ -127,7 +97,6 @@ export default function SecSpecialOfferings() {
         </div>
       </div>
 
-      {/* Table */}
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-400">
           <FiInbox size={40} className="mx-auto mb-2 text-slate-300" />
@@ -153,9 +122,7 @@ export default function SecSpecialOfferings() {
                       {r.name}
                     </span>
                   </td>
-                  <td className="p-3 text-right font-semibold text-slate-800">
-                    {money(r.amount)}
-                  </td>
+                  <td className="p-3 text-right font-semibold text-slate-800">{money(r.amount)}</td>
                 </tr>
               ))}
             </tbody>

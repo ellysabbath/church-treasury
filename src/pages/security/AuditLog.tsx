@@ -5,6 +5,8 @@ import {
   FiXCircle, FiRefreshCw, FiInbox,
 } from "react-icons/fi";
 import { getAudit } from "../../lib/audit";
+import { useActiveChurch } from "../../lib/churches";
+import { currentUser } from "../../lib/auth";
 
 const actionIcon: Record<string, JSX.Element> = {
   CREATE: <FiPlusCircle className="text-emerald-600" size={16} />,
@@ -25,14 +27,15 @@ const actionColor: Record<string, string> = {
 };
 
 export default function AuditLog() {
-  const list = getAudit();
+  const me = currentUser();
+  const [church] = useActiveChurch();
+  const all = getAudit();
+  const list = me?.role === "MTAa_PASTOR" ? all : all.filter((e) => e.churchId === church.id);
+
   const [q, setQ] = useState("");
   const [actionFilter, setActionFilter] = useState("");
 
-  const actions = useMemo(
-    () => Array.from(new Set(list.map((e) => e.action))).sort(),
-    [list]
-  );
+  const actions = useMemo(() => Array.from(new Set(list.map((e) => e.action))).sort(), [list]);
 
   const filtered = useMemo(() => {
     return list.filter((e) => {
@@ -48,7 +51,6 @@ export default function AuditLog() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <FiActivity className="text-brand-600" size={22} />
@@ -59,10 +61,8 @@ export default function AuditLog() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-col sm:flex-row gap-2">
-        <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3
-                        focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400 transition">
+        <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3 focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400 transition">
           <FiSearch className="text-slate-400" />
           <input
             value={q}
@@ -83,7 +83,6 @@ export default function AuditLog() {
         </select>
       </div>
 
-      {/* Table */}
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-400">
           <FiInbox size={40} className="mx-auto mb-2 text-slate-300" />

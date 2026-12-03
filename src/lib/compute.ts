@@ -1,8 +1,13 @@
-import type { SabbathEntry, Expense, BudgetTransfer, Department } from "../types";
+import type { SabbathEntry, Expense, BudgetTransfer, Account } from "../types";
+
+export const filterByChurch = <T extends { churchId: string }>(
+  list: T[],
+  churchId: string
+): T[] => list.filter((x) => x.churchId === churchId);
 
 export const SEC_TOTAL = (entries: SabbathEntry[]) =>
   entries.reduce((sum, e) => {
-    const sadakaSEC = e.sadakaTotal * 0.5; // FR-B2: never manual
+    const sadakaSEC = e.sadakaTotal * 0.5;
     const specials = e.specialOfferings.reduce((s, x) => s + x.amount, 0);
     return sum + e.tithe + sadakaSEC + e.campsSEC + specials;
   }, 0);
@@ -15,7 +20,10 @@ export const SEC_BREAKDOWN = (entries: SabbathEntry[]) => {
     camps += e.campsSEC;
     specials += e.specialOfferings.reduce((s, x) => s + x.amount, 0);
   }
-  return { tithe, sadakaSEC, camps, specials, total: tithe + sadakaSEC + camps + specials };
+  return {
+    tithe, sadakaSEC, camps, specials,
+    total: tithe + sadakaSEC + camps + specials,
+  };
 };
 
 export const sadakaSplit = (sadakaTotal: number) => ({
@@ -24,7 +32,7 @@ export const sadakaSplit = (sadakaTotal: number) => ({
 });
 
 export const deptBalance = (
-  dept: Department,
+  dept: Account,
   month: string,
   entries: SabbathEntry[],
   expenses: Expense[],
@@ -46,6 +54,7 @@ export const deptBalance = (
   const transferIn = transfers
     .filter((t) => t.toId === dept.id && t.date.startsWith(month))
     .reduce((s, t) => s + t.amount, 0);
+
   const transferOut = transfers
     .filter((t) => t.fromId === dept.id && t.date.startsWith(month))
     .reduce((s, t) => s + t.amount, 0);

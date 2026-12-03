@@ -2,6 +2,8 @@ import { Link, useSearchParams } from "react-router-dom";
 
 const PAGES = [
   { to: "/", label: "Dashboard", keys: "dashboard overview nyumbani" },
+  { to: "/mtaa", label: "Mtaa Dashboard", keys: "mtaa overview makanisa yote" },
+  { to: "/churches", label: "Makanisa", keys: "churches makanisa kanisa" },
   { to: "/entries", label: "Sabbath Entries", keys: "entries sabato maingizo" },
   { to: "/entries/new", label: "New Sabbath Entry", keys: "new entry ongeza" },
   { to: "/sec", label: "SEC Overview", keys: "sec amana conference" },
@@ -30,13 +32,15 @@ export default function Search() {
 
   return (
     <div className="space-y-4">
-      <h1 className="page-title">Matokeo ya Utafutaji: "{params.get("q") ?? ""}"</h1>
+      <h1 className="page-title">
+        Matokeo ya Utafutaji: "{params.get("q") ?? ""}"
+      </h1>
       {results.length === 0 ? (
         <div className="card text-slate-500">Hakuna matokeo.</div>
       ) : (
         <div className="grid gap-2">
           {results.map((r) => (
-            <Link key={r.to} to={r.to} className="card hover:bg-slate-50 flex justify-between">
+            <Link key={r.to} to={r.to} className="card hover:bg-brand-50 flex justify-between">
               <span>{r.label}</span>
               <span className="text-slate-400 text-sm">{r.to}</span>
             </Link>

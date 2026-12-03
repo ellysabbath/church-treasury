@@ -16,7 +16,6 @@ export default function Layout({ children }: { children: ReactNode }) {
         collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
       />
-
       <div className="flex-1 flex flex-col min-w-0 h-full">
         <Topbar
           auto={auto}
@@ -24,14 +23,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           collapsed={sidebarCollapsed}
         />
-
-        {/* Main content — scrollable, extra bottom padding so nothing hides behind footer */}
-        <main className="flex-1 overflow-y-auto scroll-blue p-4 md:p-6 pb-10">
+        <main className="flex-1 overflow-y-auto scroll-blue p-4 md:p-6">
           <div className="max-w-[1400px] mx-auto w-full">{children}</div>
         </main>
-
-        {/* Footer wrapper — separated from main with margins all around */}
-        <div className="shrink-0 bg-slate-50 px-4 md:px-6 pb-4 md:pb-6 pt-2">
+        <div className="shrink-0 bg-slate-50 px-4 md:px-6 pb-4 pt-2">
           <div className="max-w-[1400px] mx-auto">
             <Footer />
           </div>

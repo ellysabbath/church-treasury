@@ -1,4 +1,36 @@
-export type Role = "TREASURER" | "ASSISTANT" | "PASTOR" | "AUDITOR" | "DEPT_LEADER" | "BOARD" | "SECRETARY";
+export type Role =
+  | "MTAa_PASTOR"
+  | "TREASURER"
+  | "ASSISTANT"
+  | "PASTOR"
+  | "AUDITOR"
+  | "DEPT_LEADER"
+  | "BOARD"
+  | "SECRETARY";
+
+export type UserStatus = "ACTIVE" | "INACTIVE" | "PENDING";
+
+export type Church = {
+  id: string;
+  name: string;
+  code: string;
+  address: string;
+  mtaaId: string;
+  phone?: string;
+  email?: string;
+  secAccount: string;
+  status: "ACTIVE" | "INACTIVE";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Mtaa = {
+  id: string;
+  name: string;
+  district: string;
+  leaderUserId: string;
+  createdAt: string;
+};
 
 export type User = {
   id: string;
@@ -6,6 +38,17 @@ export type User = {
   password: string;
   name: string;
   role: Role;
+  churchId?: string;
+  email: string;
+  phone: string;
+  address: string;
+  baptized: boolean;
+  baptismDate?: string;
+  profilePicture?: string;
+  status: UserStatus;
+  createdAt: string;
+  updatedAt: string;
+  notes?: string;
 };
 
 export type Account = {
@@ -36,6 +79,7 @@ export type SabbathEntry = {
 
 export type Expense = {
   id: string;
+  churchId: string;
   date: string;
   departmentId: string;
   amount: number;
@@ -50,6 +94,7 @@ export type Expense = {
 
 export type BudgetTransfer = {
   id: string;
+  churchId: string;
   fromId: string;
   toId: string;
   amount: number;
@@ -60,6 +105,7 @@ export type BudgetTransfer = {
 
 export type Requisition = {
   id: string;
+  churchId: string;
   date: string;
   departmentId: string;
   requestedBy: string;
@@ -82,7 +128,8 @@ export type Requisition = {
 
 export type Report = {
   id: string;
-  type: "FINANCIAL_STATEMENT" | "SEC_AMANA" | "DEPARTMENT";
+  churchId: string;
+  type: "FINANCIAL_STATEMENT" | "SEC_AMANA" | "DEPARTMENT" | "MTAA_COMBINED";
   month: string;
   generatedAt: string;
   submitted: boolean;
@@ -94,6 +141,7 @@ export type AuditEntry = {
   id: string;
   at: string;
   user: string;
+  churchId?: string;
   action: string;
   entity: string;
   entityId: string;
@@ -102,14 +150,10 @@ export type AuditEntry = {
 };
 
 export type Settings = {
-  churchName: string;
-  churchAddress: string;
-  secAccount: string;
+  mtaaName: string;
+  district: string;
   autoSubmitDay: number;
   closeDay: number;
-  treasurer: string;
-  pastor: string;
-  boardSecretary: string;
 };
 
 export type Budget = Record<string, Record<string, number>>;

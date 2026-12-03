@@ -53,6 +53,8 @@ import SettingsPage from "./pages/settings/Settings";
 import About from "./pages/settings/About";
 import Profile from "./pages/Profile";
 import Search from "./pages/Search";
+import Churches from "./pages/churches/Churches";
+import MtaaDashboard from "./pages/mtaa/MtaaDashboard";
 
 export default function App() {
   useEffect(() => {
@@ -71,6 +73,8 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/churches" element={<Churches />} />
+            <Route path="/mtaa" element={<MtaaDashboard />} />
 
             <Route path="/entries" element={<SabbathEntries />} />
             <Route path="/entries/new" element={<EntryNew />} />

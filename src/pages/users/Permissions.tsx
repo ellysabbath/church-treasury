@@ -10,23 +10,25 @@ type Row = {
 };
 
 const matrix: Row[] = [
-  { role: "TREASURER",   label: "Mweka Hazina",       write: true,  approve: true,  view: true, admin: true  },
-  { role: "ASSISTANT",   label: "Msaidizi",            write: true,  approve: false, view: true, admin: false },
-  { role: "PASTOR",      label: "Mchungaji",           write: false, approve: true,  view: true, admin: false },
-  { role: "AUDITOR",     label: "Mkaguzi",             write: false, approve: false, view: true, admin: false },
-  { role: "DEPT_LEADER", label: "Kiongozi wa Idara",   write: true,  approve: false, view: true, admin: false },
-  { role: "BOARD",       label: "Baraza la Kanisa",    write: false, approve: true,  view: true, admin: false },
-  { role: "SECRETARY",   label: "Katibu wa Baraza",    write: false, approve: true,  view: true, admin: false },
+  { role: "MTAa_PASTOR", label: "Mchungaji Mkuu wa Mtaa", write: true, approve: true, view: true, admin: true },
+  { role: "TREASURER", label: "Mweka Hazina", write: true, approve: true, view: true, admin: false },
+  { role: "ASSISTANT", label: "Msaidizi wa Hazina", write: true, approve: false, view: true, admin: false },
+  { role: "PASTOR", label: "Mchungaji wa Kanisa", write: false, approve: true, view: true, admin: false },
+  { role: "AUDITOR", label: "Mkaguzi", write: false, approve: false, view: true, admin: false },
+  { role: "DEPT_LEADER", label: "Kiongozi wa Idara", write: true, approve: false, view: true, admin: false },
+  { role: "BOARD", label: "Baraza la Kanisa", write: false, approve: true, view: true, admin: false },
+  { role: "SECRETARY", label: "Katibu wa Baraza", write: false, approve: true, view: true, admin: false },
 ];
 
 const roleColor: Record<string, string> = {
-  TREASURER:   "bg-brand-50 text-brand-700 border-brand-200",
-  ASSISTANT:   "bg-slate-50 text-slate-700 border-slate-200",
-  PASTOR:      "bg-emerald-50 text-emerald-700 border-emerald-200",
-  AUDITOR:     "bg-amber-50 text-amber-700 border-amber-200",
+  MTAa_PASTOR: "bg-brand-100 text-brand-800 border-brand-300",
+  TREASURER: "bg-brand-50 text-brand-700 border-brand-200",
+  ASSISTANT: "bg-slate-50 text-slate-700 border-slate-200",
+  PASTOR: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  AUDITOR: "bg-amber-50 text-amber-700 border-amber-200",
   DEPT_LEADER: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  BOARD:       "bg-purple-50 text-purple-700 border-purple-200",
-  SECRETARY:   "bg-teal-50 text-teal-700 border-teal-200",
+  BOARD: "bg-purple-50 text-purple-700 border-purple-200",
+  SECRETARY: "bg-teal-50 text-teal-700 border-teal-200",
 };
 
 function PermIcon({ allowed }: { allowed: boolean }) {

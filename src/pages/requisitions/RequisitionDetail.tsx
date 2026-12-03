@@ -1,5 +1,6 @@
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useStore } from "../../lib/useStore";
+import { useActiveChurch } from "../../lib/churches";
 import { ACCOUNTS } from "../../lib/accounts";
 import { money } from "../../lib/format";
 import StatusBadge from "../../components/StatusBadge";
@@ -8,15 +9,19 @@ import type { Requisition } from "../../types";
 
 export default function RequisitionDetail() {
   const { id } = useParams();
+  const [church] = useActiveChurch();
   const nav = useNavigate();
   const [reqs, setReqs] = useStore<Requisition[]>("requisitions", []);
-  const r = reqs.find((x) => x.id === id);
+  const r = reqs.find((x) => x.id === id && x.churchId === church.id);
+
   if (!r) return <div className="card">Haipo.</div>;
+
   const setStatus = (status: Requisition["status"], extra: Partial<Requisition> = {}) => {
-    setReqs(reqs.map((x) => x.id === id ? { ...x, status, ...extra } : x));
+    setReqs(reqs.map((x) => (x.id === id ? { ...x, status, ...extra } : x)));
     log("STATUS", "requisition", id!, r.status, status);
     nav("/requisitions");
   };
+
   return (
     <div className="space-y-4">
       <h1 className="page-title">{r.id}</h1>

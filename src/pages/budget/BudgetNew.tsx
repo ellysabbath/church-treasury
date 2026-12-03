@@ -9,7 +9,12 @@ export default function BudgetNew() {
   const nav = useNavigate();
   const [year, setYear] = useState(String(new Date().getFullYear() + 1));
   const [values, setValues] = useState<Record<string, number>>({});
-  const save = () => { setBudgets({ ...budgets, [year]: values }); nav("/budget"); };
+
+  const save = () => {
+    setBudgets({ ...budgets, [year]: values });
+    nav("/budget");
+  };
+
   return (
     <div className="space-y-4">
       <h1 className="page-title">Bajeti Mpya</h1>
@@ -21,8 +26,7 @@ export default function BudgetNew() {
         {ACCOUNTS.filter((a) => !a.isAutoSadaka).map((a) => (
           <div key={a.id} className="flex items-center gap-2">
             <span className="text-sm flex-1">{a.name}</span>
-            <input type="number" className="input w-32" value={values[a.id] ?? 0}
-              onChange={(e) => setValues({ ...values, [a.id]: Number(e.target.value) })} />
+            <input type="number" className="input w-32" value={values[a.id] ?? 0} onChange={(e) => setValues({ ...values, [a.id]: Number(e.target.value) })} />
           </div>
         ))}
       </div>

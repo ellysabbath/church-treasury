@@ -8,16 +8,23 @@ import {
   FiClipboard, FiPlusSquare,
   FiTarget, FiScissors, FiActivity, FiRepeat,
   FiUsers, FiKey, FiBookOpen, FiHardDrive,
-  FiSettings, FiInfo, FiX,
+  FiSettings, FiInfo, FiX, FiLayers,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
+import { currentUser } from "../lib/auth";
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void };
 type Item = { to: string; label: string; Icon: IconType };
-type Group = { title: string; items: Item[] };
+type Group = { title: string; items: Item[]; roles?: string[] };
 
 const groups: Group[] = [
-  { title: "Overview", items: [{ to: "/", label: "Dashboard", Icon: FiHome }] },
+  { title: "Overview", items: [
+    { to: "/", label: "Dashboard", Icon: FiHome },
+  ]},
+  { title: "Mtaa", roles: ["MTAa_PASTOR"], items: [
+    { to: "/mtaa", label: "Mtaa Dashboard", Icon: FiLayers },
+    { to: "/churches", label: "Makanisa", Icon: FiHome },
+  ]},
   { title: "Entries", items: [
     { to: "/entries", label: "Sabbath Entries", Icon: FiBook },
     { to: "/entries/new", label: "New Entry", Icon: FiPlusCircle },
@@ -66,12 +73,15 @@ const groups: Group[] = [
 ];
 
 export default function Sidebar({ open, collapsed, onClose }: Props) {
+  const me = currentUser();
   return (
     <>
       {open && (
-        <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-40 md:hidden" onClick={onClose} />
+        <div
+          className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-40 md:hidden"
+          onClick={onClose}
+        />
       )}
-
       <aside
         className={[
           "bg-white border-r border-slate-200 text-slate-700 flex flex-col h-full z-50 shadow-sm",
@@ -82,18 +92,16 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
           "w-64",
         ].join(" ")}
       >
-        {/* Logo / header */}
         <div className="flex items-center justify-between px-4 h-16 border-b border-slate-200 shrink-0">
-          {!collapsed && (
+          {!collapsed ? (
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-sm">H</div>
               <div>
                 <div className="font-bold text-slate-800 text-sm leading-tight">Hazina</div>
-                <div className="text-[10px] text-slate-400 leading-tight">Kanisa Mahalia</div>
+                <div className="text-[10px] text-slate-400 leading-tight">Mtaa wa Kwembe</div>
               </div>
             </div>
-          )}
-          {collapsed && (
+          ) : (
             <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-sm mx-auto">H</div>
           )}
           <button onClick={onClose} className="md:hidden text-slate-400 hover:text-brand-600 p-1" aria-label="Close">
@@ -101,51 +109,55 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
           </button>
         </div>
 
-        {/* Nav — scrollable */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden scroll-blue px-2 py-3">
-          {groups.map((g) => (
-            <div key={g.title} className="mb-3">
-              {!collapsed && (
-                <div className="text-[10px] uppercase tracking-wider text-slate-400 px-3 mb-1 font-semibold">
-                  {g.title}
-                </div>
-              )}
-              {g.items.map((it) => (
-                <NavLink
-                  key={it.to}
-                  to={it.to}
-                  end
-                  onClick={onClose}
-                  title={collapsed ? it.label : undefined}
-                  className={({ isActive }) =>
-                    [
-                      "group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium",
-                      "transition-all duration-150",
-                      isActive
-                        ? "bg-brand-50 text-brand-700 border-l-2 border-brand-600"
-                        : "text-slate-600 hover:bg-brand-50 hover:text-brand-700",
-                      collapsed ? "justify-center" : "",
-                    ].join(" ")
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <it.Icon
-                        size={18}
-                        className={isActive ? "text-brand-600" : "text-slate-400 group-hover:text-brand-600 transition-colors"}
-                      />
-                      {!collapsed && <span className="truncate">{it.label}</span>}
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+          {groups
+            .filter((g) => !g.roles || (me && g.roles.includes(me.role)))
+            .map((g) => (
+              <div key={g.title} className="mb-3">
+                {!collapsed && (
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 px-3 mb-1 font-semibold">
+                    {g.title}
+                  </div>
+                )}
+                {g.items.map((it) => (
+                  <NavLink
+                    key={it.to}
+                    to={it.to}
+                    end
+                    onClick={onClose}
+                    title={collapsed ? it.label : undefined}
+                    className={({ isActive }) =>
+                      [
+                        "group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium",
+                        "transition-all duration-150",
+                        isActive
+                          ? "bg-brand-50 text-brand-700 border-l-2 border-brand-600"
+                          : "text-slate-600 hover:bg-brand-50 hover:text-brand-700",
+                        collapsed ? "justify-center" : "",
+                      ].join(" ")
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <it.Icon
+                          size={18}
+                          className={
+                            isActive
+                              ? "text-brand-600"
+                              : "text-slate-400 group-hover:text-brand-600 transition-colors"
+                          }
+                        />
+                        {!collapsed && <span className="truncate">{it.label}</span>}
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            ))}
         </nav>
 
-        {/* Bottom strip */}
         <div className="px-3 py-3 border-t border-slate-200 text-[10px] text-slate-400 shrink-0 text-center">
-          {collapsed ? "v1.0" : "v1.0 · Mtaa wa Kwembe"}
+          {collapsed ? "v2.0" : "v2.0 · Multi-Church"}
         </div>
       </aside>
     </>
