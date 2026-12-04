@@ -32,10 +32,11 @@ import {
   FiLayers,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
+import { currentUser } from "../lib/auth";
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void };
 type Item = { to: string; label: string; Icon: IconType };
-type Group = { title: string; items: Item[] };
+type Group = { title: string; items: Item[]; roles?: string[] };
 
 const groups: Group[] = [
   {
@@ -48,6 +49,7 @@ const groups: Group[] = [
   },
   {
     title: "Entries",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
       { to: "/entries", label: "Sabbath Entries", Icon: FiBook },
       { to: "/entries/new", label: "New Entry", Icon: FiPlusCircle },
@@ -56,6 +58,7 @@ const groups: Group[] = [
   },
   {
     title: "SEC",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "AUDITOR"],
     items: [
       { to: "/sec", label: "SEC Overview", Icon: FiBarChart2 },
       { to: "/sec/submissions", label: "Submissions", Icon: FiUploadCloud },
@@ -64,21 +67,26 @@ const groups: Group[] = [
   },
   {
     title: "Church",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
       { to: "/church", label: "21 Accounts", Icon: FiBriefcase },
       { to: "/church/expenses", label: "Expenses", Icon: FiTrendingDown },
+      { to: "/church/expenses/new", label: "New Expense", Icon: FiPlusCircle },
       { to: "/church/bankcash", label: "Bank vs Cash", Icon: FiDollarSign },
     ],
   },
   {
     title: "Statements",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
       { to: "/statement", label: "Financial Statement", Icon: FiFileText },
       { to: "/statement/compare", label: "Comparisons", Icon: FiSliders },
+      { to: "/statement/print", label: "Print Statement", Icon: FiUploadCloud },
     ],
   },
   {
     title: "Reports",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
       { to: "/reports/sec", label: "SEC Monthly", Icon: FiPieChart },
       { to: "/reports/reminders", label: "Reminders", Icon: FiAlertCircle },
@@ -88,6 +96,7 @@ const groups: Group[] = [
   },
   {
     title: "Requisitions",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "DEPT_LEADER"],
     items: [
       { to: "/requisitions", label: "List", Icon: FiClipboard },
       { to: "/requisitions/new", label: "New", Icon: FiPlusSquare },
@@ -95,6 +104,7 @@ const groups: Group[] = [
   },
   {
     title: "Budget",
+    roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "BOARD"],
     items: [
       { to: "/budget", label: "Annual Budget", Icon: FiTarget },
       { to: "/budget/split", label: "Monthly Split", Icon: FiScissors },
@@ -104,6 +114,7 @@ const groups: Group[] = [
   },
   {
     title: "Security",
+    roles: ["MTAa_PASTOR", "AUDITOR"],
     items: [
       { to: "/users", label: "Users", Icon: FiUsers },
       { to: "/users/permissions", label: "Permissions", Icon: FiKey },
@@ -121,6 +132,13 @@ const groups: Group[] = [
 ];
 
 export default function Sidebar({ open, collapsed, onClose }: Props) {
+  const me = currentUser();
+
+  // Filter groups by role; groups without roles are shown to everyone
+  const visibleGroups = groups.filter(
+    (g) => !g.roles || (me && g.roles.includes(me.role))
+  );
+
   return (
     <>
       {/* Mobile overlay */}
@@ -152,8 +170,8 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
                 <div className="font-bold text-slate-800 text-sm leading-tight">
                   Hazina
                 </div>
-                <div className="text-[10px] text-slate-400 leading-tight">
-                  Mtaa wa Kwembe
+                <div className="text-[10px] text-slate-400 leading-tight truncate max-w-[140px]">
+                  {me?.name ?? "Mtaa wa Kwembe"}
                 </div>
               </div>
             </div>
@@ -173,7 +191,7 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
 
         {/* Scrollable nav */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden scroll-blue px-2 py-3">
-          {groups.map((g) => (
+          {visibleGroups.map((g) => (
             <div key={g.title} className="mb-3">
               {!collapsed && (
                 <div className="text-[10px] uppercase tracking-wider text-slate-400 px-3 mb-1 font-semibold">
