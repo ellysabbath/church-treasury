@@ -33,6 +33,7 @@ import {
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { currentUser } from "../lib/auth";
+import { RxZoomIn } from "react-icons/rx";
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void };
 type Item = { to: string; label: string; Icon: IconType };
@@ -70,6 +71,7 @@ const groups: Group[] = [
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
       { to: "/church", label: "21 Accounts", Icon: FiBriefcase },
+      { to: "/departments", label: "Departments", Icon: RxZoomIn },
       { to: "/church/expenses", label: "Expenses", Icon: FiTrendingDown },
       { to: "/church/expenses/new", label: "New Expense", Icon: FiPlusCircle },
       { to: "/church/bankcash", label: "Bank vs Cash", Icon: FiDollarSign },

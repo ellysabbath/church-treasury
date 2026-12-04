@@ -67,6 +67,7 @@ import Users from "./pages/users/Users";
 import Permissions from "./pages/users/Permissions";
 import AuditLog from "./pages/security/AuditLog";
 import Backup from "./pages/security/Backup";
+import DepartmentManagement from "./pages/churches/DepartmentManagement";
 
 export default function App() {
   useEffect(() => {
@@ -106,6 +107,8 @@ export default function App() {
         <Route path="/church/expenses/new" element={<ExpenseNew />} />
         <Route path="/church/bankcash" element={<BankCash />} />
         <Route path="/church/:id" element={<AccountDetail />} />
+        <Route path="/departments" element={<DepartmentManagement />}
+/>
 
         {/* Statements */}
         <Route path="/statement" element={<FinancialStatement />} />

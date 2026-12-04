@@ -2,10 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { storage } from "./storage";
 
+type StoreUpdater<T> = T | ((previous: T) => T);
+
 export function useStore<T>(
   key: string,
   fallback: T
-): [T, (v: T) => void] {
+): [T, (value: StoreUpdater<T>) => void] {
   const [value, setValue] = useState<T>(() =>
     storage.get<T>(key, fallback)
   );
@@ -23,9 +25,17 @@ export function useStore<T>(
   }, [key, fallback]);
 
   const set = useCallback(
-    (v: T) => {
-      setValue(v);
-      storage.set(key, v);
+    (nextValue: StoreUpdater<T>) => {
+      setValue((previous) => {
+        const next =
+          typeof nextValue === "function"
+            ? (nextValue as (previous: T) => T)(previous)
+            : nextValue;
+
+        storage.set(key, next);
+
+        return next;
+      });
     },
     [key]
   );

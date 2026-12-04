@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { storage } from "./storage";
 import type { Church } from "../types";
@@ -34,8 +35,11 @@ export const seedChurches: Church[] = [
   },
 ];
 
-export function ensureChurches() {
-  if (!localStorage.getItem("lcts:churches")) storage.set(KEY, seedChurches);
+export function ensureChurches(): void {
+  if (!localStorage.getItem("lcts:churches")) {
+    storage.set(KEY, seedChurches);
+  }
+
   if (!localStorage.getItem("lcts:activeChurchId")) {
     storage.set(KEY_ACTIVE, seedChurches[0].id);
   }
@@ -45,54 +49,91 @@ export function listChurches(): Church[] {
   return storage.get<Church[]>(KEY, seedChurches);
 }
 
-export function getChurch(id: string | undefined | null): Church | null {
+export function getChurch(
+  id: string | undefined | null
+): Church | null {
   if (!id) return null;
-  return listChurches().find((c) => c.id === id) ?? null;
+
+  return listChurches().find((church) => church.id === id) ?? null;
 }
 
 export function getActiveChurchId(): string {
   return storage.get<string>(KEY_ACTIVE, seedChurches[0].id);
 }
 
-export function setActiveChurchId(id: string) {
+export function setActiveChurchId(id: string): void {
   storage.set(KEY_ACTIVE, id);
 }
 
-export function saveChurch(church: Church) {
-  const list = listChurches();
-  const idx = list.findIndex((c) => c.id === church.id);
-  const next =
-    idx === -1
-      ? [...list, church]
-      : list.map((c) => (c.id === church.id ? { ...church, updatedAt: new Date().toISOString() } : c));
+export function saveChurch(church: Church): void {
+  const churches = listChurches();
+
+  const exists = churches.some((item) => item.id === church.id);
+
+  const next = exists
+    ? churches.map((item) =>
+        item.id === church.id
+          ? {
+              ...church,
+              updatedAt: new Date().toISOString(),
+            }
+          : item
+      )
+    : [...churches, church];
+
   storage.set(KEY, next);
 }
 
-export function deleteChurch(id: string) {
-  storage.set(KEY, listChurches().filter((c) => c.id !== id));
+export function deleteChurch(id: string): void {
+  storage.set(
+    KEY,
+    listChurches().filter((church) => church.id !== id)
+  );
+
+  if (getActiveChurchId() === id) {
+    const remaining = listChurches();
+
+    if (remaining.length > 0) {
+      setActiveChurchId(remaining[0].id);
+    }
+  }
 }
 
-export function useActiveChurch(): [Church, (id: string) => void, Church[], boolean] {
-  const [id, setId] = useState(getActiveChurchId());
-  const [list, setList] = useState(listChurches());
+export function useActiveChurch(): [
+  Church,
+  (id: string) => void,
+  Church[],
+  boolean
+] {
+  const [id, setId] = useState<string>(() => getActiveChurchId());
+  const [list, setList] = useState<Church[]>(() => listChurches());
 
   useEffect(() => {
     const load = () => {
+      const churches = listChurches();
+
+      setList(churches);
       setId(getActiveChurchId());
-      setList(listChurches());
     };
+
     load();
+
     window.addEventListener("lcts:changed", load);
-    return () => window.removeEventListener("lcts:changed", load);
+
+    return () => {
+      window.removeEventListener("lcts:changed", load);
+    };
   }, []);
 
-  const church = getChurch(id) ?? list[0];
+  const church =
+    list.find((item) => item.id === id) ??
+    list[0] ??
+    seedChurches[0];
 
   const set = (nextId: string) => {
     setActiveChurchId(nextId);
     setId(nextId);
   };
 
-  // Always true — no restrictions
   return [church, set, list, true];
 }
