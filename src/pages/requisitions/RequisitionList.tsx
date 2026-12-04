@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+
+import { Link } from "react-router-dom";
 import { useStore } from "../../lib/useStore";
 import { useActiveChurch } from "../../lib/churches";
 import { ACCOUNTS } from "../../lib/accounts";

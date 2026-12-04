@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import {  useState } from "react";
 export function useToast() {
   const [msg, setMsg] = useState<string | null>(null);
   const show = (m: string) => { setMsg(m); setTimeout(() => setMsg(null), 2500); };

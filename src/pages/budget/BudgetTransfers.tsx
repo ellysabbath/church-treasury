@@ -14,7 +14,7 @@ import {
   FiFilter,
   FiCalendar,
   FiBriefcase,
-  FiPlus,
+ 
   FiTrash2,
  
 } from "react-icons/fi";

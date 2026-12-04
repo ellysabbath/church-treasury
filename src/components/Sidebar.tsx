@@ -41,94 +41,94 @@ type Group = { title: string; items: Item[]; roles?: string[] };
 
 const groups: Group[] = [
   {
-    title: "Overview",
+    title: "Muhtasari",
     items: [
-      { to: "/dashboard", label: "Dashboard", Icon: FiHome },
-      { to: "/mtaa", label: "Mtaa Dashboard", Icon: FiLayers },
+      { to: "/dashboard", label: "Dashibodi", Icon: FiHome },
+      { to: "/mtaa", label: "Dashibodi ya Mtaa", Icon: FiLayers },
       { to: "/churches", label: "Makanisa", Icon: FiHome },
     ],
   },
   {
-    title: "Entries",
+    title: "Michango",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
-      { to: "/entries", label: "Sabbath Entries", Icon: FiBook },
-      { to: "/entries/new", label: "New Entry", Icon: FiPlusCircle },
-      { to: "/entries/history", label: "History", Icon: FiClock },
+      { to: "/entries", label: "Michango ya Sabato", Icon: FiBook },
+      { to: "/entries/new", label: "Weka Mchango Mpya", Icon: FiPlusCircle },
+      { to: "/entries/history", label: "Historia ya Michango", Icon: FiClock },
     ],
   },
   {
     title: "SEC",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "AUDITOR"],
     items: [
-      { to: "/sec", label: "SEC Overview", Icon: FiBarChart2 },
-      { to: "/sec/submissions", label: "Submissions", Icon: FiUploadCloud },
-      { to: "/sec/special", label: "Special Offerings", Icon: FiGift },
+      { to: "/sec", label: "Muhtasari wa SEC", Icon: FiBarChart2 },
+      { to: "/sec/submissions", label: "Mawasilisho", Icon: FiUploadCloud },
+      { to: "/sec/special", label: "Sadaka Maalumu", Icon: FiGift },
     ],
   },
   {
-    title: "Church",
+    title: "Kanisa",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
-      { to: "/church", label: "21 Accounts", Icon: FiBriefcase },
-      { to: "/departments", label: "Departments", Icon: RxZoomIn },
-      { to: "/church/expenses", label: "Expenses", Icon: FiTrendingDown },
-      { to: "/church/expenses/new", label: "New Expense", Icon: FiPlusCircle },
-      { to: "/church/bankcash", label: "Bank vs Cash", Icon: FiDollarSign },
+      { to: "/church", label: "Akaunti 21", Icon: FiBriefcase },
+      { to: "/departments", label: "Idara", Icon: RxZoomIn },
+      { to: "/church/expenses", label: "Matumizi", Icon: FiTrendingDown },
+      { to: "/church/expenses/new", label: "Weka Matumizi Mapya", Icon: FiPlusCircle },
+      { to: "/church/bankcash", label: "Benki na Fedha Taslimu", Icon: FiDollarSign },
     ],
   },
   {
-    title: "Statements",
+    title: "Taarifa za Fedha",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
-      { to: "/statement", label: "Financial Statement", Icon: FiFileText },
-      { to: "/statement/compare", label: "Comparisons", Icon: FiSliders },
-      { to: "/statement/print", label: "Print Statement", Icon: FiUploadCloud },
+      { to: "/statement", label: "Taarifa ya Fedha", Icon: FiFileText },
+      { to: "/statement/compare", label: "Ulinganisho wa Taarifa", Icon: FiSliders },
+      { to: "/statement/print", label: "Chapisha Taarifa", Icon: FiUploadCloud },
     ],
   },
   {
-    title: "Reports",
+    title: "Ripoti",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "AUDITOR"],
     items: [
-      { to: "/reports/sec", label: "SEC Monthly", Icon: FiPieChart },
-      { to: "/reports/reminders", label: "Reminders", Icon: FiAlertCircle },
-      { to: "/reports/archive", label: "Archive", Icon: FiArchive },
-      { to: "/reports/departments", label: "Departments", Icon: FiList },
+      { to: "/reports/sec", label: "Ripoti ya SEC ya Mwezi", Icon: FiPieChart },
+      { to: "/reports/reminders", label: "Vikumbusho", Icon: FiAlertCircle },
+      { to: "/reports/archive", label: "Kumbukumbu", Icon: FiArchive },
+      { to: "/reports/departments", label: "Ripoti za Idara", Icon: FiList },
     ],
   },
   {
-    title: "Requisitions",
+    title: "Maombi ya Fedha",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "SECRETARY", "BOARD", "DEPT_LEADER"],
     items: [
-      { to: "/requisitions", label: "List", Icon: FiClipboard },
-      { to: "/requisitions/new", label: "New", Icon: FiPlusSquare },
+      { to: "/requisitions", label: "Orodha ya Maombi", Icon: FiClipboard },
+      { to: "/requisitions/new", label: "Ombi Jipya", Icon: FiPlusSquare },
     ],
   },
   {
-    title: "Budget",
+    title: "Bajeti",
     roles: ["MTAa_PASTOR", "TREASURER", "ASSISTANT", "PASTOR", "BOARD"],
     items: [
-      { to: "/budget", label: "Annual Budget", Icon: FiTarget },
-      { to: "/budget/split", label: "Monthly Split", Icon: FiScissors },
-      { to: "/budget/tracking", label: "Tracking", Icon: FiActivity },
-      { to: "/budget/transfers", label: "Transfers", Icon: FiRepeat },
+      { to: "/budget", label: "Bajeti ya Mwaka", Icon: FiTarget },
+      { to: "/budget/split", label: "Mgawanyo wa Mwezi", Icon: FiScissors },
+      { to: "/budget/tracking", label: "Ufuatiliaji wa Bajeti", Icon: FiActivity },
+      { to: "/budget/transfers", label: "Uhamisho wa Bajeti", Icon: FiRepeat },
     ],
   },
   {
-    title: "Security",
+    title: "Usalama",
     roles: ["MTAa_PASTOR", "AUDITOR"],
     items: [
-      { to: "/users", label: "Users", Icon: FiUsers },
-      { to: "/users/permissions", label: "Permissions", Icon: FiKey },
-      { to: "/security/audit", label: "Audit Log", Icon: FiBookOpen },
-      { to: "/security/backup", label: "Backup", Icon: FiHardDrive },
+      { to: "/users", label: "Watumiaji", Icon: FiUsers },
+      { to: "/users/permissions", label: "Ruhusa za Watumiaji", Icon: FiKey },
+      { to: "/security/audit", label: "Rekodi za Ukaguzi", Icon: FiBookOpen },
+      { to: "/security/backup", label: "Hifadhi Nakala", Icon: FiHardDrive },
     ],
   },
   {
-    title: "System",
+    title: "Mfumo",
     items: [
-      { to: "/settings", label: "Settings", Icon: FiSettings },
-      { to: "/about", label: "About", Icon: FiInfo },
+      { to: "/settings", label: "Mipangilio", Icon: FiSettings },
+      { to: "/about", label: "Kuhusu Mfumo", Icon: FiInfo },
     ],
   },
 ];
@@ -136,14 +136,14 @@ const groups: Group[] = [
 export default function Sidebar({ open, collapsed, onClose }: Props) {
   const me = currentUser();
 
-  // Filter groups by role; groups without roles are shown to everyone
+  // Chuja makundi kulingana na nafasi ya mtumiaji
   const visibleGroups = groups.filter(
     (g) => !g.roles || (me && g.roles.includes(me.role))
   );
 
   return (
     <>
-      {/* Mobile overlay */}
+      {/* Kivuli cha pembeni kwa simu */}
       {open && (
         <div
           className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-40 md:hidden"
@@ -161,7 +161,7 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
           "w-64",
         ].join(" ")}
       >
-        {/* Logo / header */}
+        {/* Nembo na kichwa */}
         <div className="flex items-center justify-between px-4 h-16 border-b border-slate-200 shrink-0">
           {!collapsed ? (
             <div className="flex items-center gap-2">
@@ -182,16 +182,17 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
               H
             </div>
           )}
+
           <button
             onClick={onClose}
             className="md:hidden text-slate-400 hover:text-brand-600 p-1"
-            aria-label="Close menu"
+            aria-label="Funga menyu"
           >
             <FiX size={20} />
           </button>
         </div>
 
-        {/* Scrollable nav */}
+        {/* Menyu ya pembeni */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden scroll-blue px-2 py-3">
           {visibleGroups.map((g) => (
             <div key={g.title} className="mb-3">
@@ -200,6 +201,7 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
                   {g.title}
                 </div>
               )}
+
               {g.items.map((it) => (
                 <NavLink
                   key={it.to}
@@ -228,7 +230,9 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
                             : "text-slate-400 group-hover:text-brand-600 transition-colors"
                         }
                       />
-                      {!collapsed && <span className="truncate">{it.label}</span>}
+                      {!collapsed && (
+                        <span className="truncate">{it.label}</span>
+                      )}
                     </>
                   )}
                 </NavLink>
@@ -237,9 +241,9 @@ export default function Sidebar({ open, collapsed, onClose }: Props) {
           ))}
         </nav>
 
-        {/* Footer strip */}
+        {/* Taarifa ya chini */}
         <div className="px-3 py-3 border-t border-slate-200 text-[10px] text-slate-400 shrink-0 text-center">
-          {collapsed ? "v2.0" : "v2.0 · Multi-Church"}
+          {collapsed ? "v2.0" : "v2.0 · Makanisa Mengi"}
         </div>
       </aside>
     </>

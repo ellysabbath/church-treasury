@@ -19,7 +19,7 @@ import {
   FiKey,
   FiHelpCircle,
   FiChevronDown,
-  FiAward,
+  
   FiHeart,
   FiChevronsRight,
 } from "react-icons/fi";
