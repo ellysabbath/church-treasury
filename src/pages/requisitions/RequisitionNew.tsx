@@ -1,72 +1,450 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useStore } from "../../lib/useStore";
-import { useActiveChurch } from "../../lib/churches";
-import { ACCOUNTS } from "../../lib/accounts";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  FiArrowLeft, FiSave, FiLoader, FiAlertCircle, FiInfo,
+  FiClipboard,  FiPaperclip, 
+} from "react-icons/fi";
+import { api } from "../../lib/api";
 import Field from "../../components/Field";
-import { todayISO } from "../../lib/format";
-import { log } from "../../lib/audit";
-import type { Requisition } from "../../types";
+import { money, todayISO } from "../../lib/format";
 
+// ============================================================
+// TYPES
+// ============================================================
+type Church = {
+  id: string;
+  name: string;
+  code: string;
+};
+
+type Department = {
+  id: string;
+  name: string;
+  description: string;
+  is_auto_sadaka: boolean;
+};
+
+type Attachments = {
+  signed_form: boolean;
+  quotations: boolean;
+  invoice: boolean;
+  photo_or_letter: boolean;
+  board_minutes: boolean;
+};
+
+type RequisitionForm = {
+  church: string;
+  date: string;
+  department: string;
+  requested_by: string;
+  amount: number;
+  reason: string;
+  needed_by: string;
+  attachments: Attachments;
+};
+
+// ============================================================
+// EMPTY FORM
+// ============================================================
+const emptyForm = (churchId: string): RequisitionForm => ({
+  church: churchId,
+  date: todayISO(),
+  department: "",
+  requested_by: "",
+  amount: 0,
+  reason: "",
+  needed_by: "",
+  attachments: {
+    signed_form: false,
+    quotations: false,
+    invoice: false,
+    photo_or_letter: false,
+    board_minutes: false,
+  },
+});
+
+// ============================================================
+// MAIN
+// ============================================================
 export default function RequisitionNew() {
-  const [church] = useActiveChurch();
-  const [reqs, setReqs] = useStore<Requisition[]>("requisitions", []);
   const nav = useNavigate();
-  const [f, setF] = useState<Omit<Requisition, "id" | "createdAt">>({
-    churchId: church.id,
-    date: todayISO(),
-    departmentId: ACCOUNTS[1].id,
-    requestedBy: "",
-    amount: 0,
-    reason: "",
-    neededBy: "",
-    attachments: { signedForm: false, quotations: false, invoice: false, photoOrLetter: false, boardMinutes: false },
-    status: "INASUBIRI",
-  });
 
-  const submit = () => {
-    const needQuotes = f.amount > 200_000;
-    if (!f.attachments.signedForm) return alert("Fomu yenye sahihi inahitajika");
-    if (needQuotes && !f.attachments.quotations) return alert("Nukuu 3 zinahitajika");
-    if (!f.attachments.invoice) return alert("Invoice inahitajika");
-    if (!f.attachments.photoOrLetter) return alert("Picha/Barua inahitajika");
-    const r: Requisition = { ...f, churchId: church.id, id: `REQ-${String(reqs.length + 1).padStart(3, "0")}`, createdAt: new Date().toISOString() };
-    setReqs([...reqs, r]);
-    log("CREATE", "requisition", r.id);
-    nav("/requisitions");
+  const [churches, setChurches] = useState<Church[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+
+  const [activeChurchId, setActiveChurchId] = useState<string>(
+    () => localStorage.getItem("lcts:activeChurchId") || ""
+  );
+
+  const [f, setF] = useState<RequisitionForm>(emptyForm(activeChurchId));
+
+  // ============================================================
+  // LOAD
+  // ============================================================
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      setErr("");
+      setWarnings([]);
+
+      const [c, d] = await Promise.allSettled([
+        api.get("/churches/"),
+        api.get("/departments/"),
+      ]);
+
+      const warns: string[] = [];
+
+      if (c.status === "fulfilled") {
+        const list: Church[] = Array.isArray(c.value.data)
+          ? c.value.data
+          : c.value.data?.results || [];
+        setChurches(list);
+
+        const chId = activeChurchId || list[0]?.id || "";
+        if (chId) {
+          setActiveChurchId(chId);
+          setF((prev) => ({ ...prev, church: chId }));
+        }
+      } else {
+        setChurches([]);
+        warns.push("Makanisa hayakupatikana.");
+      }
+
+      if (d.status === "fulfilled") {
+        const list: Department[] = Array.isArray(d.value.data)
+          ? d.value.data
+          : d.value.data?.results || [];
+        const manual = list.filter((x) => !x.is_auto_sadaka);
+        setDepartments(list);
+
+        if (manual.length > 0) {
+          setF((prev) => ({ ...prev, department: prev.department || manual[0].id }));
+        }
+      } else {
+        setDepartments([]);
+        warns.push("Idara hazikupatikana.");
+      }
+
+      if (warns.length) setWarnings(warns);
+      setLoading(false);
+    };
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+  const set = <K extends keyof RequisitionForm>(k: K, v: RequisitionForm[K]) =>
+    setF((prev) => ({ ...prev, [k]: v }));
+
+  const setAttachment = (k: keyof Attachments, v: boolean) =>
+    setF((prev) => ({
+      ...prev,
+      attachments: { ...prev.attachments, [k]: v },
+    }));
+
+  const activeChurch = churches.find((c) => c.id === f.church);
+  const manualDepts = departments.filter((d) => !d.is_auto_sadaka);
+  const needQuotes = f.amount > 200_000;
+
+  // ============================================================
+  // SUBMIT
+  // ============================================================
+  const submit = async () => {
+    setErr("");
+
+    if (!f.church) return setErr("Chagua kanisa.");
+    if (!f.date) return setErr("Weka tarehe.");
+    if (!f.department) return setErr("Chagua idara.");
+    if (!f.requested_by.trim()) return setErr("Weka jina la muombaji.");
+    if (!f.amount || f.amount <= 0) return setErr("Weka kiasi zaidi ya 0.");
+    if (!f.reason.trim()) return setErr("Weka sababu ya ombi.");
+
+    if (!f.attachments.signed_form) return setErr("Fomu yenye sahihi inahitajika.");
+    if (needQuotes && !f.attachments.quotations)
+      return setErr("Nukuu 3 za bei zinahitajika (kiasi > TZS 200,000).");
+    if (!f.attachments.invoice) return setErr("Invoice/Proforma inahitajika.");
+    if (!f.attachments.photo_or_letter)
+      return setErr("Picha/Barua inahitajika.");
+
+    setSaving(true);
+
+    const payload = {
+      church: f.church,
+      date: f.date,
+      department: f.department,
+      requested_by: f.requested_by.trim(),
+      amount: f.amount,
+      reason: f.reason.trim(),
+      needed_by: f.needed_by || null,
+      attachments: {
+        signed_form: f.attachments.signed_form,
+        quotations: f.attachments.quotations,
+        invoice: f.attachments.invoice,
+        photo_or_letter: f.attachments.photo_or_letter,
+        board_minutes: f.attachments.board_minutes,
+      },
+      status: "INASUBIRI",
+    };
+
+    try {
+      await api.post("/requisitions/", payload);
+      nav("/requisitions");
+    } catch (e: any) {
+      const detail =
+        e?.response?.data?.detail ||
+        JSON.stringify(e?.response?.data) ||
+        "Imeshindwa kuwasilisha ombi.";
+      setErr(detail);
+    } finally {
+      setSaving(false);
+    }
   };
 
+  // ============================================================
+  // LOADING
+  // ============================================================
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        <FiLoader className="animate-spin mr-2" size={20} />
+        Inapakia fomu...
+      </div>
+    );
+  }
+
+  // ============================================================
+  // RENDER
+  // ============================================================
   return (
     <div className="space-y-4 max-w-2xl">
-      <h1 className="page-title">Ombi Jipya — {church.name}</h1>
-      <div className="card grid grid-cols-2 gap-3">
-        <Field label="Tarehe"><input type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-        <Field label="Idara">
-          <select className="input" value={f.departmentId} onChange={(e) => setF({ ...f, departmentId: e.target.value })}>
-            {ACCOUNTS.filter((a) => !a.isAutoSadaka).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      {/* BREADCRUMB */}
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <Link to="/requisitions" className="inline-flex items-center gap-1 hover:text-brand-600">
+          <FiArrowLeft size={14} /> Maombi
+        </Link>
+        <span className="text-slate-300">/</span>
+        <span className="text-slate-700 font-medium">Ombi Jipya</span>
+      </div>
+
+      {/* HEADER */}
+      <div className="flex items-center gap-3">
+        <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
+          <FiClipboard size={22} />
+        </div>
+        <div>
+          <h1 className="page-title mb-0">Ombi Jipya</h1>
+          <p className="text-sm text-slate-500">
+            {activeChurch?.name || "Chagua kanisa"}
+          </p>
+        </div>
+      </div>
+
+      {/* WARNINGS */}
+      {warnings.length > 0 && (
+        <div className="flex items-start gap-2 bg-amber-50 text-amber-800 text-sm px-3 py-2 rounded-lg border border-amber-200">
+          <FiInfo size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <div className="font-semibold">Baadhi ya data haikupatikana:</div>
+            <ul className="list-disc list-inside mt-1 text-xs">
+              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* ERROR */}
+      {err && (
+        <div className="flex items-start gap-2 bg-red-50 text-red-700 text-sm px-3 py-2 rounded-lg border border-red-200">
+          <FiAlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span>{err}</span>
+        </div>
+      )}
+
+      {/* FORM */}
+      <div className="card grid grid-cols-1 md:grid-cols-2 gap-3">
+        <Field label="Kanisa *">
+          <select
+            className="input"
+            value={f.church}
+            onChange={(e) => {
+              set("church", e.target.value);
+              setActiveChurchId(e.target.value);
+              localStorage.setItem("lcts:activeChurchId", e.target.value);
+            }}
+          >
+            <option value="">— Chagua Kanisa —</option>
+            {churches.map((c) => (
+              <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+            ))}
           </select>
         </Field>
-        <Field label="Muombaji"><input className="input" value={f.requestedBy} onChange={(e) => setF({ ...f, requestedBy: e.target.value })} /></Field>
-        <Field label="Kiasi"><input type="number" className="input" value={f.amount} onChange={(e) => setF({ ...f, amount: Number(e.target.value) })} /></Field>
-        <Field label="Inahitajika lini"><input type="date" className="input" value={f.neededBy} onChange={(e) => setF({ ...f, neededBy: e.target.value })} /></Field>
-        <Field label="Sababu"><input className="input" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
+
+        <Field label="Tarehe *">
+          <input
+            type="date"
+            className="input"
+            value={f.date}
+            onChange={(e) => set("date", e.target.value)}
+          />
+        </Field>
+
+        <Field label="Idara *">
+          <select
+            className="input"
+            value={f.department}
+            onChange={(e) => set("department", e.target.value)}
+          >
+            <option value="">— Chagua Idara —</option>
+            {manualDepts.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Muombaji *">
+          <input
+            className="input"
+            value={f.requested_by}
+            onChange={(e) => set("requested_by", e.target.value)}
+            placeholder="Jina la muombaji"
+          />
+        </Field>
+
+        <Field label="Kiasi (TZS) *">
+          <input
+            type="number"
+            className="input"
+            value={f.amount || ""}
+            onChange={(e) => set("amount", Number(e.target.value))}
+            placeholder="0"
+          />
+        </Field>
+
+        <Field label="Inahitajika lini">
+          <input
+            type="date"
+            className="input"
+            value={f.needed_by}
+            onChange={(e) => set("needed_by", e.target.value)}
+          />
+        </Field>
+
+        <div className="md:col-span-2">
+          <Field label="Sababu *">
+            <input
+              className="input"
+              value={f.reason}
+              onChange={(e) => set("reason", e.target.value)}
+              placeholder="Mfano: Kununua sare za kwaya"
+            />
+          </Field>
+        </div>
       </div>
-      <div className="card space-y-1 text-sm">
-        <div className="font-medium mb-2">Viambatanisho</div>
-        {([
-          ["signedForm", "Fomu iliyojazwa & sahihi"],
-          ["quotations", f.amount > 200_000 ? "Nukuu 3 za bei *" : "Nukuu 3 (si lazima)"],
-          ["invoice", "Invoice/Proforma"],
-          ["photoOrLetter", "Picha/Barua"],
-          ["boardMinutes", "Dakika za Bodi"],
-        ] as const).map(([k, label]) => (
-          <label key={k} className="flex items-center gap-2">
-            <input type="checkbox" checked={f.attachments[k]} onChange={(e) => setF({ ...f, attachments: { ...f.attachments, [k]: e.target.checked } })} />
-            {label}
-          </label>
-        ))}
+
+      {/* AMOUNT INFO */}
+      {f.amount > 0 && (
+        <div className={`flex items-start gap-2 text-sm px-3 py-2 rounded-lg border ${
+          needQuotes
+            ? "bg-amber-50 text-amber-800 border-amber-200"
+            : "bg-brand-50 text-brand-800 border-brand-200"
+        }`}>
+          <FiInfo size={16} className="mt-0.5 shrink-0" />
+          <span>
+            Kiasi: <b>{money(f.amount)}</b>.{" "}
+            {needQuotes
+              ? "Kiasi > TZS 200,000 — Nukuu 3 za bei ni LAZIMA."
+              : "Nukuu 3 za bei si lazima."}
+          </span>
+        </div>
+      )}
+
+      {/* ATTACHMENTS */}
+      <div className="card space-y-2">
+        <div className="flex items-center gap-2 font-medium text-slate-800 mb-1">
+          <FiPaperclip size={16} /> Viambatanisho
+        </div>
+        <p className="text-xs text-slate-500 mb-2">
+          Weka alama kwa viambatanisho ulivyoweka.
+        </p>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.attachments.signed_form}
+            onChange={(e) => setAttachment("signed_form", e.target.checked)}
+          />
+          Fomu iliyojazwa & sahihi *
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.attachments.quotations}
+            onChange={(e) => setAttachment("quotations", e.target.checked)}
+          />
+          Nukuu 3 za bei {needQuotes ? "*" : "(si lazima)"}
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.attachments.invoice}
+            onChange={(e) => setAttachment("invoice", e.target.checked)}
+          />
+          Invoice / Proforma *
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.attachments.photo_or_letter}
+            onChange={(e) => setAttachment("photo_or_letter", e.target.checked)}
+          />
+          Picha / Barua *
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.attachments.board_minutes}
+            onChange={(e) => setAttachment("board_minutes", e.target.checked)}
+          />
+          Dakika za Bodi (mradi mkubwa)
+        </label>
       </div>
-      <button className="btn-primary" onClick={submit}>Wasilisha</button>
+
+      {/* ACTIONS */}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => nav("/requisitions")}
+          className="btn"
+        >
+          Ghairi
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={saving}
+          className="btn-primary inline-flex items-center gap-2 disabled:opacity-50"
+        >
+          {saving ? (
+            <>
+              <FiLoader className="animate-spin" size={16} /> Inawasilisha...
+            </>
+          ) : (
+            <>
+              <FiSave size={16} /> Wasilisha Ombi
+            </>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

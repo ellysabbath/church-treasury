@@ -42,6 +42,14 @@
   .page-title {
     @apply text-xl md:text-2xl font-bold text-slate-800 mb-4;
   }
+    .inputWrap {
+    @apply flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3
+           focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400
+           transition text-sm;
+  }
+  .in {
+    @apply w-full bg-transparent outline-none px-2 py-2 text-slate-700 placeholder:text-slate-400;
+  }
 }
 
 /* ===== MUHIMU ===== */

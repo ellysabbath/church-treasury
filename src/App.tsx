@@ -1,12 +1,20 @@
 import { Routes, Route } from "react-router-dom";
 import { useEffect } from "react";
+
+// ===== LAYOUT =====
 import Layout from "./components/Layout";
+
+// ===== LIB INIT =====
 import { ensureChurches } from "./lib/churches";
 import { autoBackupWeekly } from "./lib/backup";
 
 // ===== PUBLIC (bila Layout) =====
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
+import Register from "./pages/Register";
+import VerifyPhone from "./pages/VerifyPhone";
+import ForgotPassword from "./pages/ForgotPassword";
+import NewPassword from "./pages/NewPassword";
 import NotFound from "./pages/NotFound";
 
 // ===== CORE =====
@@ -19,6 +27,7 @@ import SettingsPage from "./pages/settings/Settings";
 // ===== MULTI-CHURCH =====
 import Churches from "./pages/churches/Churches";
 import MtaaDashboard from "./pages/mtaa/MtaaDashboard";
+import DepartmentManagement from "./pages/churches/DepartmentManagement";
 
 // ===== ENTRIES =====
 import SabbathEntries from "./pages/entries/SabbathEntries";
@@ -38,7 +47,7 @@ import Expenses from "./pages/church/Expenses";
 import ExpenseNew from "./pages/church/ExpenseNew";
 import BankCash from "./pages/church/BankCash";
 
-// ===== STATEMENTS (sahihi: pages/statements) =====
+// ===== STATEMENTS =====
 import FinancialStatement from "./statements/FinancialStatement";
 import Comparisons from "./statements/Comparisons";
 import PrintStatement from "./statements/PrintStatement";
@@ -67,26 +76,41 @@ import Users from "./pages/users/Users";
 import Permissions from "./pages/users/Permissions";
 import AuditLog from "./pages/security/AuditLog";
 import Backup from "./pages/security/Backup";
-import DepartmentManagement from "./pages/churches/DepartmentManagement";
 
 export default function App() {
   useEffect(() => {
-    ensureChurches();
-    autoBackupWeekly();
+    // Initialize seed data (kama bado)
+    try {
+      ensureChurches();
+      autoBackupWeekly();
+    } catch (err) {
+      console.warn("Init warning:", err);
+    }
   }, []);
 
   return (
     <Routes>
-      {/* ===== PUBLIC — BILA SIDEBAR ===== */}
+      {/* ============================================================ */}
+      {/* PUBLIC PAGES — BILA SIDEBAR, BILA AUTH                       */}
+      {/* ============================================================ */}
       <Route path="/" element={<Landing />} />
       <Route path="/landing" element={<Landing />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/verify-phone" element={<VerifyPhone />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/new-password" element={<NewPassword />} />
 
-      {/* ===== APP — NA SIDEBAR (Layout + Outlet) ===== */}
+      {/* ============================================================ */}
+      {/* APP PAGES — NA SIDEBAR, BILA AUTH                            */}
+      {/* Layout ina <Outlet /> ndani — pages zinaingia hapo          */}
+      {/* ============================================================ */}
       <Route element={<Layout />}>
+        {/* Overview */}
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/mtaa" element={<MtaaDashboard />} />
         <Route path="/churches" element={<Churches />} />
+        <Route path="/departments" element={<DepartmentManagement />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/search" element={<Search />} />
 
@@ -107,8 +131,6 @@ export default function App() {
         <Route path="/church/expenses/new" element={<ExpenseNew />} />
         <Route path="/church/bankcash" element={<BankCash />} />
         <Route path="/church/:id" element={<AccountDetail />} />
-        <Route path="/departments" element={<DepartmentManagement />}
-/>
 
         {/* Statements */}
         <Route path="/statement" element={<FinancialStatement />} />
@@ -144,6 +166,7 @@ export default function App() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<About />} />
 
+        {/* 404 inside Layout */}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

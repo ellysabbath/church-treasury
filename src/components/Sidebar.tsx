@@ -34,6 +34,7 @@ import {
 import type { IconType } from "react-icons";
 import { currentUser } from "../lib/auth";
 import { RxZoomIn } from "react-icons/rx";
+import { PiUserPlusBold } from "react-icons/pi";
 
 type Props = { open: boolean; collapsed: boolean; onClose: () => void };
 type Item = { to: string; label: string; Icon: IconType };
@@ -44,6 +45,7 @@ const groups: Group[] = [
     title: "Muhtasari",
     items: [
       { to: "/dashboard", label: "Dashibodi", Icon: FiHome },
+       { to: "/users", label: "Watumiaji", Icon: PiUserPlusBold },
       { to: "/mtaa", label: "Dashibodi ya Mtaa", Icon: FiLayers },
       { to: "/churches", label: "Makanisa", Icon: FiHome },
     ],

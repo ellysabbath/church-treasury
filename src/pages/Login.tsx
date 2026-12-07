@@ -1,44 +1,38 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
-  FiArrowLeft,
-  FiLogIn,
-  FiEye,
-  FiEyeOff,
-  FiUser,
-  FiLock,
-  FiCheckCircle,
-  FiAlertCircle,
+  FiArrowLeft, FiLogIn, FiEye, FiEyeOff, FiUser, FiLock,
+  FiAlertCircle, FiUserPlus, FiKey,
 } from "react-icons/fi";
-import { login } from "../lib/auth";
+import { useAuth } from "../lib/AuthContext";
 
 export default function Login() {
-  const [u, setU] = useState("mtaa");
-  const [p, setP] = useState("mtaa");
+  const { login } = useAuth();
+  const [u, setU] = useState("");
+  const [p, setP] = useState("");
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const nav = useNavigate();
+  const loc = useLocation();
+  const from = (loc.state as any)?.from || "/dashboard";
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
-    const user = login(u.trim(), p);
-    if (!user) {
-      setErr("Jina la mtumiaji au neno la siri si sahihi.");
-      return;
+    setLoading(true);
+    try {
+      await login(u.trim(), p);
+      nav(from, { replace: true });
+    } catch (error: any) {
+      const msg =
+        error?.response?.data?.detail ||
+        "Jina la mtumiaji au neno la siri si sahihi.";
+      setErr(msg);
+    } finally {
+      setLoading(false);
     }
-    setSuccess(true);
   };
-
-  const fill = (username: string, password: string) => {
-    setU(username);
-    setP(password);
-    setErr("");
-  };
-
-  if (success) {
-    return <Navigate to="/dashboard" replace />;
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-50 via-white to-brand-100 p-4">
@@ -81,7 +75,7 @@ export default function Login() {
                 className="w-full bg-transparent outline-none text-sm px-2 py-2 text-slate-700 placeholder:text-slate-400"
                 value={u}
                 onChange={(e) => setU(e.target.value)}
-                placeholder="mfano: mtaa"
+                placeholder="Ingiza username yako"
                 autoComplete="username"
               />
             </div>
@@ -112,62 +106,52 @@ export default function Login() {
             </div>
           </label>
 
+          <div className="flex justify-end">
+            <Link
+              to="/forgot-password"
+              className="text-xs text-brand-700 hover:text-brand-800 hover:underline inline-flex items-center gap-1"
+            >
+              <FiKey size={12} /> Umesahau neno la siri?
+            </Link>
+          </div>
+
           <button
-            className="btn-primary w-full inline-flex items-center justify-center gap-2"
+            className="btn-primary w-full inline-flex items-center justify-center gap-2 disabled:opacity-60"
             type="submit"
+            disabled={loading}
           >
-            <FiLogIn size={16} /> Ingia
+            <FiLogIn size={16} /> {loading ? "Inaingia..." : "Ingia"}
           </button>
+
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="px-2 bg-white text-slate-400">au</span>
+            </div>
+          </div>
+
+          <Link
+            to="/register"
+            className="btn w-full inline-flex items-center justify-center gap-2"
+          >
+            <FiUserPlus size={16} /> Sajili Akaunti Mpya
+          </Link>
 
           <div className="text-[11px] text-slate-400 text-center border-t pt-3">
             <p>
-              Huna akaunti? Wasiliana na{" "}
-              <span className="font-semibold text-slate-600">
-                Mchungaji Mkuu
-              </span>{" "}
-              wa Mtaa.
+              Huna akaunti?{" "}
+              <Link
+                to="/register"
+                className="font-semibold text-brand-700 hover:underline"
+              >
+                Sajili hapa
+              </Link>
             </p>
           </div>
         </form>
-
-        <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
-          <div className="text-xs font-semibold text-slate-700 mb-2 flex items-center gap-1.5">
-            <FiCheckCircle size={14} className="text-emerald-600" />
-            Demo Accounts — Bonyeza Kujaza
-          </div>
-          <div className="grid grid-cols-1 gap-1.5">
-            <DemoBtn label="Mchungaji Mkuu" user="mtaa" pwd="mtaa" onFill={fill} />
-            <DemoBtn label="Mweka Hazina — Kwembe" user="kwembe.treasurer" pwd="treasurer" onFill={fill} />
-            <DemoBtn label="Mchungaji — Kwembe" user="kwembe.pastor" pwd="pastor" onFill={fill} />
-            <DemoBtn label="Msaidizi — Kwembe" user="kwembe.assistant" pwd="assistant" onFill={fill} />
-            <DemoBtn label="Katibu — Kwembe" user="kwembe.secretary" pwd="secretary" onFill={fill} />
-            <DemoBtn label="Mweka Hazina — Mbezi" user="mbezi.treasurer" pwd="treasurer" onFill={fill} />
-            <DemoBtn label="Mchungaji — Mbezi" user="mbezi.pastor" pwd="pastor" onFill={fill} />
-          </div>
-        </div>
       </div>
     </div>
-  );
-}
-
-function DemoBtn({
-  label, user, pwd, onFill,
-}: {
-  label: string;
-  user: string;
-  pwd: string;
-  onFill: (u: string, p: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onFill(user, pwd)}
-      className="w-full flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-brand-300 hover:bg-brand-50 transition-colors"
-    >
-      <span className="text-xs text-slate-700">{label}</span>
-      <span className="text-[10px] text-slate-400 font-mono">
-        {user} / {pwd}
-      </span>
-    </button>
   );
 }
