@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   FiDollarSign, FiCreditCard, FiCalendar, FiRefreshCw,
-  FiLoader, FiAlertCircle, FiInfo,
-  FiArrowLeft, FiInbox,
+  FiLoader, FiAlertCircle, FiInfo, FiArrowLeft, FiInbox,
+  FiFileText, FiPaperclip, FiEye, FiX, FiImage,
+  FiAlertTriangle, FiCheckCircle, FiFilter,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
 import StatCard from "../../components/StatCard";
@@ -18,6 +19,14 @@ type Church = {
   code: string;
 };
 
+type Attachment = {
+  id?: string;
+  name: string;
+  data: string;
+  type: string;
+  size: number;
+};
+
 type Expense = {
   id: string;
   church: string;
@@ -27,11 +36,15 @@ type Expense = {
   payment_method: "BANK" | "CASH";
   department: string;
   reason: string;
+  bank_name?: string;
+  bank_reference?: string;
+  receipt_file?: string;
+  deposit_slip_file?: string;
+  attachment_files?: Attachment[];
 };
 
-// ============================================================
-// SAFE FETCH
-// ============================================================
+type MissingFilter = "ALL" | "HAS_RECEIPT" | "NO_RECEIPT" | "NO_SLIP";
+
 async function safeGet<T>(url: string, config?: any): Promise<T[]> {
   try {
     const { data } = await api.get(url, config);
@@ -62,6 +75,13 @@ export default function BankCash() {
     () => localStorage.getItem("lcts:activeChurchId") || ""
   );
   const [month, setMonth] = useState(currentMonth());
+
+  // Filters
+  const [methodFilter, setMethodFilter] = useState<"" | "BANK" | "CASH">("");
+  const [missingFilter, setMissingFilter] = useState<MissingFilter>("ALL");
+
+  // Viewer
+  const [viewingExpense, setViewingExpense] = useState<Expense | null>(null);
 
   // ============================================================
   // LOAD
@@ -124,23 +144,48 @@ export default function BankCash() {
     [expenses, month]
   );
 
+  // Filtered by method + missing
+  const filtered = useMemo(() => {
+    return me.filter((x) => {
+      const matchesMethod = !methodFilter || x.payment_method === methodFilter;
+      let matchesMissing = true;
+      if (missingFilter === "HAS_RECEIPT") matchesMissing = !!x.receipt_file;
+      if (missingFilter === "NO_RECEIPT") matchesMissing = !x.receipt_file;
+      if (missingFilter === "NO_SLIP")
+        matchesMissing = x.payment_method === "BANK" && !x.deposit_slip_file;
+      return matchesMethod && matchesMissing;
+    });
+  }, [me, methodFilter, missingFilter]);
+
   const cash = useMemo(
     () =>
-      me
+      filtered
         .filter((x) => x.payment_method === "CASH")
         .reduce((s, x) => s + Number(x.amount), 0),
-    [me]
+    [filtered]
   );
 
   const bank = useMemo(
     () =>
-      me
+      filtered
         .filter((x) => x.payment_method === "BANK")
         .reduce((s, x) => s + Number(x.amount), 0),
-    [me]
+    [filtered]
   );
 
   const total = cash + bank;
+
+  // Missing stats (based on `me`, not filtered)
+  const noReceipt = me.filter((x) => !x.receipt_file);
+  const noSlip = me.filter(
+    (x) => x.payment_method === "BANK" && !x.deposit_slip_file
+  );
+  const noReceiptAmount = noReceipt.reduce((s, x) => s + Number(x.amount), 0);
+
+  const attachmentCount = (x: Expense) =>
+    (x.receipt_file ? 1 : 0) +
+    (x.deposit_slip_file ? 1 : 0) +
+    (x.attachment_files?.length || 0);
 
   // ============================================================
   // LOADING
@@ -178,9 +223,7 @@ export default function BankCash() {
             <FiDollarSign size={22} />
           </div>
           <div>
-            <h1 className="page-title mb-0">
-              Fedha Benki vs Mkononi
-            </h1>
+            <h1 className="page-title mb-0">Fedha Benki vs Mkononi</h1>
             <p className="text-sm text-slate-500">
               {activeChurch?.name || "Kanisa"} · Mwezi: {month}
             </p>
@@ -220,7 +263,6 @@ export default function BankCash() {
         </div>
       )}
 
-      {/* ERROR */}
       {err && (
         <div className="flex items-start gap-2 bg-red-50 text-red-700 text-sm px-3 py-2 rounded-lg border border-red-200">
           <FiAlertCircle size={16} className="mt-0.5 shrink-0" />
@@ -229,15 +271,86 @@ export default function BankCash() {
       )}
 
       {/* SUMMARY CARDS */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label="Matumizi kwa Cash" value={money(cash)} tone="yellow" />
         <StatCard label="Matumizi kwa Benki" value={money(bank)} tone="blue" />
         <StatCard label="Jumla ya Matumizi" value={money(total)} tone="red" />
+        <div
+          className={`rounded-xl border p-4 shadow-sm ${
+            noReceipt.length + noSlip.length > 0
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          <div className="text-xs font-medium opacity-70 flex items-center gap-1">
+            <FiAlertTriangle size={14} /> Zisizo na Risiti
+          </div>
+          <div className="text-xl font-bold mt-1">
+            {noReceipt.length}
+            {noSlip.length > 0 && (
+              <span className="text-xs font-normal ml-1">
+                +{noSlip.length} slip
+              </span>
+            )}
+          </div>
+          <div className="text-[10px] opacity-80 mt-0.5">
+            {money(noReceiptAmount)}
+          </div>
+        </div>
+      </div>
+
+      {/* ALERT — kama kuna zisizo na risiti */}
+      {noReceipt.length > 0 && (
+        <div className="flex items-start gap-2 bg-red-50 text-red-800 text-sm px-3 py-2 rounded-lg border border-red-200">
+          <FiAlertTriangle size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <div className="font-semibold">
+              Matumizi {noReceipt.length} hayana risiti
+            </div>
+            <p className="text-xs mt-1">
+              Mhasibu anahitaji kuongeza risiti kwa matumizi haya. Bonyeza
+              kichujio cha "Zisizo na Risiti" kuona.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* FILTERS */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-col lg:flex-row gap-2">
+        <div className="flex items-center gap-2">
+          <FiCreditCard className="text-slate-400" size={16} />
+          <select
+            className="input lg:max-w-[150px]"
+            value={methodFilter}
+            onChange={(e) => setMethodFilter(e.target.value as any)}
+          >
+            <option value="">Njia zote</option>
+            <option value="BANK">Bank</option>
+            <option value="CASH">Cash</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <FiFilter className="text-slate-400" size={16} />
+          <select
+            className="input lg:max-w-[220px]"
+            value={missingFilter}
+            onChange={(e) => setMissingFilter(e.target.value as MissingFilter)}
+          >
+            <option value="ALL">Zote</option>
+            <option value="HAS_RECEIPT">Zilizo na Risiti</option>
+            <option value="NO_RECEIPT">Zisizo na Risiti</option>
+            <option value="NO_SLIP">Zisizo na Bank Slip</option>
+          </select>
+        </div>
+
+        <div className="flex-1 flex items-center justify-end text-xs text-slate-500">
+          {filtered.length} rekodi
+        </div>
       </div>
 
       {/* DETAILED BREAKDOWN */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* CASH */}
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-3">
             <FiCreditCard className="text-amber-700" size={20} />
@@ -245,11 +358,10 @@ export default function BankCash() {
           </div>
           <div className="text-3xl font-bold text-amber-900">{money(cash)}</div>
           <div className="text-xs text-amber-700 mt-1">
-            {me.filter((x) => x.payment_method === "CASH").length} rekodi
+            {filtered.filter((x) => x.payment_method === "CASH").length} rekodi
           </div>
         </div>
 
-        {/* BANK */}
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-3">
             <FiCreditCard className="text-blue-700" size={20} />
@@ -257,7 +369,7 @@ export default function BankCash() {
           </div>
           <div className="text-3xl font-bold text-blue-900">{money(bank)}</div>
           <div className="text-xs text-blue-700 mt-1">
-            {me.filter((x) => x.payment_method === "BANK").length} rekodi
+            {filtered.filter((x) => x.payment_method === "BANK").length} rekodi
           </div>
         </div>
       </div>
@@ -268,13 +380,17 @@ export default function BankCash() {
           <h2 className="font-semibold text-brand-800 text-sm">
             Miamala ya Mwezi — {month}
           </h2>
-          <span className="text-xs text-slate-500">{me.length} rekodi</span>
+          <span className="text-xs text-slate-500">
+            {filtered.length} / {me.length} rekodi
+          </span>
         </div>
 
-        {me.length === 0 ? (
+        {filtered.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
             <FiInbox size={32} className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm">Hakuna miamala kwa mwezi huu.</p>
+            <p className="text-sm">
+              Hakuna miamala inayolingana na vichujio.
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -284,45 +400,91 @@ export default function BankCash() {
                   <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Tarehe</th>
                   <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Sababu</th>
                   <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Njia</th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Bank Ref</th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-center">Viambatanisho</th>
                   <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-right">Kiasi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {me
+                {filtered
                   .slice()
                   .sort((a, b) => (a.date < b.date ? 1 : -1))
-                  .map((x) => (
-                    <tr key={x.id} className="hover:bg-brand-50/50">
-                      <td className="p-3 text-slate-600 whitespace-nowrap">{x.date}</td>
-                      <td className="p-3 text-slate-700 max-w-[260px] truncate">
-                        {x.reason || "—"}
-                      </td>
-                      <td className="p-3">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                            x.payment_method === "BANK"
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          }`}
-                        >
-                          <FiCreditCard size={11} />
-                          {x.payment_method}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right font-semibold text-slate-800">
-                        {money(x.amount)}
-                      </td>
-                    </tr>
-                  ))}
+                  .map((x) => {
+                    const count = attachmentCount(x);
+                    return (
+                      <tr key={x.id} className="hover:bg-brand-50/50">
+                        <td className="p-3 text-slate-600 whitespace-nowrap">{x.date}</td>
+                        <td className="p-3 text-slate-700 max-w-[220px] truncate">
+                          {x.reason || "—"}
+                        </td>
+                        <td className="p-3">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                              x.payment_method === "BANK"
+                                ? "bg-blue-50 text-blue-700 border-blue-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200"
+                            }`}
+                          >
+                            <FiCreditCard size={11} />
+                            {x.payment_method}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          {x.bank_reference ? (
+                            <div>
+                              <div className="text-[11px] font-mono text-brand-700">
+                                {x.bank_reference}
+                              </div>
+                              {x.bank_name && (
+                                <div className="text-[10px] text-slate-500">
+                                  {x.bank_name}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setViewingExpense(x)}
+                            disabled={count === 0}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                              count === 0
+                                ? "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
+                                : "bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100"
+                            }`}
+                            title={count === 0 ? "Hakuna viambatanisho" : "Angalia viambatanisho"}
+                          >
+                            <FiPaperclip size={11} /> {count}
+                          </button>
+                          <div className="flex items-center justify-center gap-0.5 mt-1">
+                            {x.receipt_file ? (
+                              <FiCheckCircle size={10} className="text-emerald-600" title="Risiti ipo" />
+                            ) : (
+                              <FiAlertTriangle size={10} className="text-red-500" title="Hakuna risiti" />
+                            )}
+                            {x.payment_method === "BANK" && (
+                              x.deposit_slip_file ? (
+                                <FiCheckCircle size={10} className="text-blue-600" title="Slip ipo" />
+                              ) : (
+                                <FiAlertTriangle size={10} className="text-red-500" title="Hakuna slip" />
+                              )
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-3 text-right font-semibold text-slate-800">
+                          {money(x.amount)}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
               <tfoot className="bg-brand-50">
                 <tr>
-                  <td colSpan={3} className="p-3 font-bold text-brand-900">
-                    JUMLA
-                  </td>
-                  <td className="p-3 text-right font-bold text-brand-900">
-                    {money(total)}
-                  </td>
+                  <td colSpan={5} className="p-3 font-bold text-brand-900">JUMLA</td>
+                  <td className="p-3 text-right font-bold text-brand-900">{money(total)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -335,10 +497,172 @@ export default function BankCash() {
         <FiInfo size={16} className="mt-0.5 shrink-0" />
         <span>
           Ukurasa huu unaonyesha mgawanyo wa matumizi kati ya <b>Cash</b> na{" "}
-          <b>Benki</b> kwa mwezi uliochaguliwa. Tumia kichujio cha mwezi juu
-          kubadilisha.
+          <b>Benki</b>. Tumia vichujio kuona matumizi ambayo hayana risiti au
+          bank slip.
         </span>
       </div>
+
+      {/* VIEWER MODAL */}
+      {viewingExpense && (
+        <AttachmentsModal
+          expense={viewingExpense}
+          onClose={() => setViewingExpense(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// ATTACHMENTS MODAL
+// ============================================================
+function AttachmentsModal({
+  expense, onClose,
+}: {
+  expense: Expense;
+  onClose: () => void;
+}) {
+  const [preview, setPreview] = useState<string | null>(null);
+
+  const attachments = [
+    expense.receipt_file && {
+      name: "Risiti",
+      data: expense.receipt_file,
+      icon: <FiFileText size={18} />,
+      color: "emerald",
+    },
+    expense.deposit_slip_file && {
+      name: "Bank Deposit Slip",
+      data: expense.deposit_slip_file,
+      icon: <FiCreditCard size={18} />,
+      color: "blue",
+    },
+    ...(expense.attachment_files || []).map((a, i) => ({
+      name: a.name || `Kiambatisho ${i + 1}`,
+      data: a.data,
+      icon: <FiImage size={18} />,
+      color: "slate",
+    })),
+  ].filter(Boolean) as Array<{
+    name: string;
+    data: string;
+    icon: React.ReactNode;
+    color: string;
+  }>;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="bg-brand-700 text-white p-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-lg flex items-center gap-2">
+              <FiPaperclip size={18} /> Viambatanisho
+            </h3>
+            <p className="text-xs text-white/80 mt-1">
+              {expense.date} · {money(expense.amount)} · {expense.payment_method}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/20">
+            <FiX size={20} />
+          </button>
+        </div>
+
+        {expense.payment_method === "BANK" && (
+          <div className="bg-blue-50 border-b border-blue-100 p-3 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-slate-500">Bank:</span>{" "}
+                <span className="font-semibold">{expense.bank_name || "—"}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Reference:</span>{" "}
+                <span className="font-mono font-semibold">
+                  {expense.bank_reference || "—"}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto p-4">
+          {attachments.length === 0 ? (
+            <div className="text-center text-slate-400 py-10">
+              <FiInbox size={32} className="mx-auto mb-2 text-slate-300" />
+              <p className="text-sm">Hakuna viambatanisho vilivyowekwa.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {attachments.map((a, i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3"
+                >
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-brand-100 text-brand-700">
+                    {a.icon}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium text-slate-800 truncate">
+                      {a.name}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {a.data.startsWith("data:image/") ? "Picha" : "PDF"}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setPreview(a.data)}
+                    className="btn inline-flex items-center gap-1 text-xs"
+                  >
+                    <FiEye size={12} /> Angalia
+                  </button>
+                  <a
+                    href={a.data}
+                    download={a.name}
+                    className="btn inline-flex items-center gap-1 text-xs"
+                  >
+                    Pakua
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 py-3 border-t border-slate-100 flex justify-end">
+          <button className="btn" onClick={onClose}>Funga</button>
+        </div>
+      </div>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/80 flex items-center justify-center p-4"
+          onClick={(e) => { e.stopPropagation(); setPreview(null); }}
+        >
+          <div
+            className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b">
+              <h4 className="font-semibold">Hakiki ya Faili</h4>
+              <button onClick={() => setPreview(null)} className="p-1 rounded hover:bg-slate-100">
+                <FiX size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-slate-50">
+              {preview.startsWith("data:image/") ? (
+                <img src={preview} alt="Preview" className="max-w-full mx-auto rounded shadow" />
+              ) : (
+                <iframe src={preview} title="PDF" className="w-full h-[70vh] rounded shadow" />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

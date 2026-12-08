@@ -1,4 +1,4 @@
-import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import axios, { type InternalAxiosRequestConfig, type AxiosError } from "axios";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
@@ -41,10 +41,49 @@ export const authStorage = {
 };
 
 // ============================================================
-// REQUEST INTERCEPTOR — attach JWT kama ipo
+// PUBLIC ENDPOINTS — hazitumii token
+// ============================================================
+const PUBLIC_PREFIXES = [
+  "/auth/login/",
+  "/auth/register/",
+  "/auth/reset/",
+  "/auth/refresh/",
+  "/auth/sms/",
+  "/churches/",
+  "/mtaa/",
+  "/departments/",
+  "/settings/",
+  "/entries/",
+  "/expenses/",
+  "/requisitions/",
+  "/budgets/",
+  "/transfers/",
+  "/reports/",
+  "/audit/",
+  "/users/",
+];
+
+function isPublicUrl(url: string): boolean {
+  const clean = url.replace(/^\/+/, "/");
+  return PUBLIC_PREFIXES.some((p) => clean.startsWith(p));
+}
+
+// ============================================================
+// REQUEST INTERCEPTOR
 // ============================================================
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const url = config.url || "";
   const token = authStorage.getAccess();
+
+  // Kama ni public endpoint — HATUWEKI token
+  if (isPublicUrl(url)) {
+    if (config.headers) {
+      delete (config.headers as any).Authorization;
+    }
+    return config;
+  }
+
+  // Kama ni protected endpoint — WEKA token kama ipo
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -57,10 +96,14 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
-    // ⚠️ HATU-REDIRECT KWENDA /login.
-    // ⚠️ HATU-CLEAR storage.
-    // ⚠️ HATU-REFRESH token.
-    // Tunarudisha error tu — pages zinashughulikia.
+    // Tunashughulikia 401 kwa protected endpoints tu
+    if (error.response?.status === 401) {
+      const url = error.config?.url || "";
+      if (!isPublicUrl(url)) {
+        // Token imeisha muda — futa
+        authStorage.clear();
+      }
+    }
     return Promise.reject(error);
   }
 );

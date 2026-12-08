@@ -304,17 +304,19 @@ export default function EntryNew() {
           />
         </Field>
 
-        <Field label="Sabato ya *">
-          <select
-            className="input"
-            value={f.sabbath_number}
-            onChange={(e) => set("sabbath_number", Number(e.target.value))}
-          >
-            {[1, 2, 3, 4, 5].map((n) => (
-              <option key={n} value={n}>Sabato {n}</option>
-            ))}
-          </select>
-        </Field>
+        <Field label="Sabato ya Mwezi">
+  <select
+    className="input"
+    value={f.sabbath_number}
+    onChange={(e) => setF({ ...f, sabbath_number: Number(e.target.value) })}
+  >
+    <option value={1}>Sabato ya 1</option>
+    <option value={2}>Sabato ya 2</option>
+    <option value={3}>Sabato ya 3</option>
+    <option value={4}>Sabato ya 4</option>
+    <option value={5}>Sabato ya 5</option>
+  </select>
+</Field>
 
         <Field label="Risiti">
           <input
