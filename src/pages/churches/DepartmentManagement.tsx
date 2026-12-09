@@ -9,7 +9,7 @@ import { api } from "../../lib/api";
 // ============================================================
 // TYPES
 // ============================================================
-type DepartmentStatus = "ACTIVE" | "INACTIVE";
+
 
 type Department = {
   id: string;
