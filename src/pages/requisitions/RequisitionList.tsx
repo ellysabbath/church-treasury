@@ -1,17 +1,31 @@
+
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiClipboard, FiPlus, FiSearch, FiFilter, FiCalendar,
-  FiBriefcase, FiRefreshCw, FiLoader, FiAlertCircle,
-  FiInfo, FiInbox, FiEye, FiCheckCircle, FiClock,
-  FiXCircle, FiDollarSign,
+  FiClipboard,
+  FiPlus,
+  FiSearch,
+  FiBriefcase,
+  FiRefreshCw,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiInbox,
+  FiEye,
+  FiCheckCircle,
+  FiClock,
+  FiXCircle,
+  FiDollarSign,
 } from "react-icons/fi";
+
 import { api } from "../../lib/api";
 import { money } from "../../lib/format";
 
 // ============================================================
 // TYPES
 // ============================================================
+
 type Church = {
   id: string;
   name: string;
@@ -38,9 +52,36 @@ type Requisition = {
 };
 
 // ============================================================
-// STATUS HELPERS
+// HELPERS
 // ============================================================
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
+
+function toNumber(value: string | number | null | undefined): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  const parsed = Number(
+    String(value ?? "0").replace(/,/g, "").trim()
+  );
+
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatMoney(value: string | number | null | undefined): string {
+  return money(toNumber(value));
+}
+
+// ============================================================
+// STATUS CONFIGURATION
+// ============================================================
+
+type StatusConfig = {
+  label: string;
+  color: string;
+  icon: ReactNode;
+};
+
+const STATUS_CONFIG: Record<string, StatusConfig> = {
   INASUBIRI: {
     label: "Inasubiri",
     color: "bg-slate-50 text-slate-700 border-slate-200",
@@ -69,32 +110,59 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
 };
 
 // ============================================================
-// SAFE FETCH
+// SAFE API FETCH
 // ============================================================
-async function safeGet<T>(url: string, config?: any): Promise<T[]> {
+
+async function safeGet<T>(
+  url: string,
+  config?: Record<string, unknown>
+): Promise<T[]> {
   try {
-    const { data } = await api.get(url, config);
-    if (Array.isArray(data)) return data as T[];
-    if (data?.results && Array.isArray(data.results)) return data.results as T[];
+    const response = await api.get(url, config);
+    const data = response.data;
+
+    if (Array.isArray(data)) {
+      return data as T[];
+    }
+
+    if (data && Array.isArray(data.results)) {
+      return data.results as T[];
+    }
+
     return [];
-  } catch (err: any) {
-    if ([401, 403, 404].includes(err?.response?.status)) {
-      console.warn(`[Requisitions] ${url} → ${err.response.status} (ignored)`);
+  } catch (error: unknown) {
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "response" in error
+        ? (error as { response?: { status?: number } }).response?.status
+        : undefined;
+
+    if ([401, 403, 404].includes(status ?? 0)) {
+      console.warn(`[Requisitions] ${url} → ${status} (ignored)`);
       return [];
     }
-    throw err;
+
+    throw error;
   }
 }
 
 // ============================================================
-// MAIN
+// MAIN COMPONENT
 // ============================================================
+
 export default function RequisitionList() {
+  // ----------------------------------------------------------
+  // STATE
+  // ----------------------------------------------------------
+
   const [churches, setChurches] = useState<Church[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [err, setErr] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
@@ -106,98 +174,184 @@ export default function RequisitionList() {
   const [statusFilter, setStatusFilter] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
 
-  // ============================================================
-  // LOAD
-  // ============================================================
-  const load = async (silent = false) => {
-    if (!silent) setLoading(true);
-    else setRefreshing(true);
+  // ----------------------------------------------------------
+  // LOAD DATA
+  // ----------------------------------------------------------
+
+  const load = async (silent = false): Promise<void> => {
+    if (!silent) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
+
     setErr("");
     setWarnings([]);
 
-    const params: any = {};
-    if (activeChurchId) params.church = activeChurchId;
-    if (statusFilter) params.status = statusFilter;
+    const params: Record<string, string> = {};
 
-    const [c, d, r] = await Promise.allSettled([
-      safeGet<Church>("/churches/"),
-      safeGet<Department>("/departments/"),
-      safeGet<Requisition>("/requisitions/", { params }),
-    ]);
+    if (activeChurchId) {
+      params.church = activeChurchId;
+    }
 
-    const warns: string[] = [];
+    if (statusFilter) {
+      params.status = statusFilter;
+    }
 
-    if (c.status === "fulfilled") {
-      setChurches(c.value);
-      if (!activeChurchId && c.value.length > 0) {
-        const first = c.value[0].id;
-        setActiveChurchId(first);
-        localStorage.setItem("lcts:activeChurchId", first);
+    try {
+      const [churchResult, departmentResult, requisitionResult] =
+        await Promise.allSettled([
+          safeGet<Church>("/churches/"),
+          safeGet<Department>("/departments/"),
+          safeGet<Requisition>("/requisitions/", { params }),
+        ]);
+
+      const newWarnings: string[] = [];
+
+      // Churches
+      if (churchResult.status === "fulfilled") {
+        const churchData = churchResult.value;
+        setChurches(churchData);
+
+        if (!activeChurchId && churchData.length > 0) {
+          const firstChurchId = churchData[0].id;
+
+          setActiveChurchId(firstChurchId);
+          localStorage.setItem(
+            "lcts:activeChurchId",
+            firstChurchId
+          );
+        }
+      } else {
+        setChurches([]);
+        newWarnings.push("Makanisa hayakupatikana.");
       }
-    } else {
-      setChurches([]);
-      warns.push("Makanisa hayakupatikana.");
-    }
 
-    if (d.status === "fulfilled") setDepartments(d.value);
-    else {
-      setDepartments([]);
-      warns.push("Idara hazikupatikana.");
-    }
+      // Departments
+      if (departmentResult.status === "fulfilled") {
+        setDepartments(departmentResult.value);
+      } else {
+        setDepartments([]);
+        newWarnings.push("Idara hazikupatikana.");
+      }
 
-    if (r.status === "fulfilled") setRequisitions(r.value);
-    else {
-      setRequisitions([]);
-      warns.push("Maombi hayakupatikana.");
-    }
+      // Requisitions
+      if (requisitionResult.status === "fulfilled") {
+        setRequisitions(requisitionResult.value);
+      } else {
+        setRequisitions([]);
+        newWarnings.push("Maombi hayakupatikana.");
+      }
 
-    if (warns.length) setWarnings(warns);
-    setLoading(false);
-    setRefreshing(false);
+      setWarnings(newWarnings);
+
+      if (
+        churchResult.status === "rejected" &&
+        departmentResult.status === "rejected" &&
+        requisitionResult.status === "rejected"
+      ) {
+        setErr("Imeshindikana kuwasiliana na server. Tafadhali jaribu tena.");
+      }
+    } catch (error) {
+      console.error("[RequisitionList] Loading error:", error);
+      setErr("Kuna tatizo wakati wa kupakia taarifa za maombi.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
 
+  // ----------------------------------------------------------
+  // EFFECT
+  // ----------------------------------------------------------
+
   useEffect(() => {
-    load();
+    void load();
+
+    // load is intentionally triggered when these filters change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeChurchId, statusFilter]);
 
-  // ============================================================
-  // COMPUTE
-  // ============================================================
-  const activeChurch = useMemo(
-    () => churches.find((c) => c.id === activeChurchId) || churches[0],
-    [churches, activeChurchId]
-  );
+  // ----------------------------------------------------------
+  // ACTIVE CHURCH
+  // ----------------------------------------------------------
+
+  const activeChurch = useMemo(() => {
+    return (
+      churches.find((church) => church.id === activeChurchId) ||
+      churches[0]
+    );
+  }, [churches, activeChurchId]);
+
+  // ----------------------------------------------------------
+  // FILTER REQUISITIONS
+  // ----------------------------------------------------------
 
   const filtered = useMemo(() => {
+    const search = q.trim().toLowerCase();
+
     return requisitions
-      .filter((r) => {
-        const matchesQ =
-          !q ||
-          (r.code || "").toLowerCase().includes(q.toLowerCase()) ||
-          (r.requested_by || "").toLowerCase().includes(q.toLowerCase()) ||
-          (r.reason || "").toLowerCase().includes(q.toLowerCase());
-        const matchesDept = !deptFilter || r.department === deptFilter;
-        return matchesQ && matchesDept;
+      .filter((requisition) => {
+        const matchesSearch =
+          !search ||
+          (requisition.code || "").toLowerCase().includes(search) ||
+          (requisition.requested_by || "").toLowerCase().includes(search) ||
+          (requisition.reason || "").toLowerCase().includes(search) ||
+          (requisition.department_name || "").toLowerCase().includes(search);
+
+        const matchesDepartment =
+          !deptFilter || requisition.department === deptFilter;
+
+        return matchesSearch && matchesDepartment;
       })
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      .sort((a, b) => {
+        return (b.created_at || "").localeCompare(a.created_at || "");
+      });
   }, [requisitions, q, deptFilter]);
 
+  // ----------------------------------------------------------
+  // SUMMARY
+  // ----------------------------------------------------------
+
   const summary = useMemo(() => {
-    const total = filtered.reduce((s, r) => s + Number(r.amount), 0);
-    const pending = filtered.filter((r) => r.status === "INASUBIRI").length;
-    const approved = filtered.filter((r) => r.status === "IMEIDHINISHWA").length;
-    const paid = filtered.filter((r) => r.status === "IMELIPWA").length;
-    return { total, pending, approved, paid };
+    const total = filtered.reduce(
+      (sum, requisition) => sum + toNumber(requisition.amount),
+      0
+    );
+
+    const pending = filtered.filter(
+      (requisition) => requisition.status === "INASUBIRI"
+    ).length;
+
+    const approved = filtered.filter(
+      (requisition) => requisition.status === "IMEIDHINISHWA"
+    ).length;
+
+    const paid = filtered.filter(
+      (requisition) => requisition.status === "IMELIPWA"
+    ).length;
+
+    return {
+      total,
+      pending,
+      approved,
+      paid,
+    };
   }, [filtered]);
 
-  const getDeptName = (id: string) =>
-    departments.find((d) => d.id === id)?.name || id;
+  // ----------------------------------------------------------
+  // DEPARTMENT NAME
+  // ----------------------------------------------------------
 
-  // ============================================================
-  // LOADING
-  // ============================================================
-  if (loading && churches.length === 0) {
+  const getDeptName = (id: string): string => {
+    return departments.find((department) => department.id === id)?.name || id || "—";
+  };
+
+  // ----------------------------------------------------------
+  // LOADING SCREEN
+  // ----------------------------------------------------------
+
+  if (loading && churches.length === 0 && requisitions.length === 0) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -206,9 +360,10 @@ export default function RequisitionList() {
     );
   }
 
-  // ============================================================
-  // RENDER
-  // ============================================================
+  // ----------------------------------------------------------
+  // MAIN RENDER
+  // ----------------------------------------------------------
+
   return (
     <div className="space-y-4">
       {/* HEADER */}
@@ -217,29 +372,38 @@ export default function RequisitionList() {
           <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
             <FiClipboard size={22} />
           </div>
+
           <div>
             <h1 className="page-title mb-0">
               Maombi ya Matumizi
             </h1>
+
             <p className="text-sm text-slate-500">
               {activeChurch?.name || "Kanisa"} · {filtered.length} maombi
             </p>
           </div>
         </div>
+
         <div className="flex items-center gap-2">
           <button
-            onClick={() => load(true)}
+            type="button"
+            onClick={() => void load(true)}
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
+
           <Link
             to="/requisitions/new"
             className="btn-primary inline-flex items-center gap-1.5"
           >
-            <FiPlus size={16} /> Ombi Jipya
+            <FiPlus size={16} />
+            Ombi Jipya
           </Link>
         </div>
       </div>
@@ -248,10 +412,16 @@ export default function RequisitionList() {
       {warnings.length > 0 && (
         <div className="flex items-start gap-2 bg-amber-50 text-amber-800 text-sm px-3 py-2 rounded-lg border border-amber-200">
           <FiInfo size={16} className="mt-0.5 shrink-0" />
+
           <div>
-            <div className="font-semibold">Baadhi ya data haikupatikana:</div>
+            <div className="font-semibold">
+              Baadhi ya data haikupatikana:
+            </div>
+
             <ul className="list-disc list-inside mt-1 text-xs">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {warnings.map((warning, index) => (
+                <li key={`${index}-${warning}`}>{warning}</li>
+              ))}
             </ul>
           </div>
         </div>
@@ -269,45 +439,70 @@ export default function RequisitionList() {
       {filtered.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Jumla ya Kiasi</div>
-            <div className="text-xl font-bold text-slate-800 mt-1">{money(summary.total)}</div>
+            <div className="text-xs text-slate-500">
+              Jumla ya Kiasi
+            </div>
+
+            <div className="text-xl font-bold text-slate-800 mt-1">
+              {money(summary.total)}
+            </div>
           </div>
+
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
             <div className="text-xs text-slate-500 flex items-center gap-1">
-              <FiClock size={12} /> Zinasubiri
+              <FiClock size={12} />
+              Zinasubiri
             </div>
-            <div className="text-xl font-bold text-slate-700 mt-1">{summary.pending}</div>
+
+            <div className="text-xl font-bold text-slate-700 mt-1">
+              {summary.pending}
+            </div>
           </div>
+
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
             <div className="text-xs text-slate-500 flex items-center gap-1">
-              <FiCheckCircle size={12} className="text-emerald-600" /> Zimeidhinishwa
+              <FiCheckCircle size={12} className="text-emerald-600" />
+              Zimeidhinishwa
             </div>
-            <div className="text-xl font-bold text-emerald-700 mt-1">{summary.approved}</div>
+
+            <div className="text-xl font-bold text-emerald-700 mt-1">
+              {summary.approved}
+            </div>
           </div>
+
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
             <div className="text-xs text-slate-500 flex items-center gap-1">
-              <FiDollarSign size={12} className="text-brand-600" /> Zimelipwa
+              <FiDollarSign size={12} className="text-brand-600" />
+              Zimelipwa
             </div>
-            <div className="text-xl font-bold text-brand-700 mt-1">{summary.paid}</div>
+
+            <div className="text-xl font-bold text-brand-700 mt-1">
+              {summary.paid}
+            </div>
           </div>
         </div>
       )}
 
       {/* FILTERS */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-col lg:flex-row gap-2">
+        {/* SEARCH */}
         <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3 focus-within:ring-2 focus-within:ring-brand-200 focus-within:border-brand-400 transition">
           <FiSearch className="text-slate-400" />
+
           <input
+            type="text"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(event) => setQ(event.target.value)}
             placeholder="Tafuta code, muombaji, au sababu..."
             className="w-full bg-transparent outline-none text-sm px-2 py-2 text-slate-700 placeholder:text-slate-400"
           />
         </div>
+
+        {/* STATUS FILTER */}
         <select
           className="input lg:max-w-[180px]"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(event) => setStatusFilter(event.target.value)}
         >
           <option value="">Hali zote</option>
           <option value="INASUBIRI">Inasubiri</option>
@@ -316,28 +511,41 @@ export default function RequisitionList() {
           <option value="IMEKATAA">Imekataa</option>
           <option value="IMELIPWA">Imelipwa</option>
         </select>
+
+        {/* DEPARTMENT FILTER */}
         <select
           className="input lg:max-w-[200px]"
           value={deptFilter}
-          onChange={(e) => setDeptFilter(e.target.value)}
+          onChange={(event) => setDeptFilter(event.target.value)}
         >
           <option value="">Idara zote</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
+
+          {departments.map((department) => (
+            <option key={department.id} value={department.id}>
+              {department.name}
+            </option>
           ))}
         </select>
       </div>
 
-      {/* TABLE */}
+      {/* REQUISITIONS TABLE */}
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
-          <FiInbox size={40} className="mx-auto mb-2 text-slate-300" />
-          <p className="text-sm">Hakuna maombi yaliyopatikana.</p>
+          <FiInbox
+            size={40}
+            className="mx-auto mb-2 text-slate-300"
+          />
+
+          <p className="text-sm">
+            Hakuna maombi yaliyopatikana.
+          </p>
+
           <Link
             to="/requisitions/new"
             className="btn-primary mt-4 inline-flex items-center gap-1"
           >
-            <FiPlus size={14} /> Wasilisha Ombi la Kwanza
+            <FiPlus size={14} />
+            Wasilisha Ombi la Kwanza
           </Link>
         </div>
       ) : (
@@ -345,60 +553,105 @@ export default function RequisitionList() {
           <table className="w-full text-sm">
             <thead className="bg-brand-50 text-left">
               <tr>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Code</th>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Idara</th>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Muombaji</th>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">Kiasi</th>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Hali</th>
-                <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-center">Vitendo</th>
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                  Code
+                </th>
+
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                  Idara
+                </th>
+
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                  Muombaji
+                </th>
+
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                  Kiasi
+                </th>
+
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                  Hali
+                </th>
+
+                <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-center">
+                  Vitendo
+                </th>
               </tr>
             </thead>
+
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((r) => {
-                const cfg = STATUS_CONFIG[r.status] ?? {
-                  label: r.status,
+              {filtered.map((requisition) => {
+                const config = STATUS_CONFIG[requisition.status] ?? {
+                  label: requisition.status || "Haijulikani",
                   color: "bg-slate-50 text-slate-700 border-slate-200",
                   icon: null,
                 };
+
                 return (
-                  <tr key={r.id} className="hover:bg-brand-50/50">
+                  <tr
+                    key={requisition.id}
+                    className="hover:bg-brand-50/50"
+                  >
                     <td className="p-3 font-mono text-xs text-slate-600">
-                      {r.code || r.id.slice(0, 8)}
+                      {requisition.code || requisition.id.slice(0, 8)}
                     </td>
+
                     <td className="p-3 text-slate-700">
                       <span className="inline-flex items-center gap-1.5">
-                        <FiBriefcase className="text-slate-400" size={12} />
-                        {r.department_name || getDeptName(r.department)}
+                        <FiBriefcase
+                          className="text-slate-400"
+                          size={12}
+                        />
+
+                        {requisition.department_name ||
+                          getDeptName(requisition.department)}
                       </span>
                     </td>
+
                     <td className="p-3 text-slate-600 text-xs">
-                      {r.requested_by || "—"}
+                      {requisition.requested_by || "—"}
                     </td>
+
                     <td className="p-3 text-right font-semibold text-slate-800">
-                      {money(r.amount)}
+                      {formatMoney(requisition.amount)}
                     </td>
+
                     <td className="p-3">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${cfg.color}`}>
-                        {cfg.icon}
-                        {cfg.label}
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${config.color}`}
+                      >
+                        {config.icon}
+                        {config.label}
                       </span>
                     </td>
+
                     <td className="p-3 text-center">
                       <Link
                         className="btn inline-flex items-center gap-1 text-xs"
-                        to={`/requisitions/${r.id}`}
+                        to={`/requisitions/${requisition.id}`}
                       >
-                        <FiEye size={12} /> Fungua
+                        <FiEye size={12} />
+                        Fungua
                       </Link>
                     </td>
                   </tr>
                 );
               })}
             </tbody>
+
             <tfoot className="bg-brand-50">
               <tr>
-                <td colSpan={3} className="p-3 font-bold text-brand-900">JUMLA</td>
-                <td className="p-3 text-right font-bold text-brand-900">{money(summary.total)}</td>
+                <td
+                  colSpan={3}
+                  className="p-3 font-bold text-brand-900"
+                >
+                  JUMLA
+                </td>
+
+                <td className="p-3 text-right font-bold text-brand-900">
+                  {money(summary.total)}
+                </td>
+
                 <td colSpan={2}></td>
               </tr>
             </tfoot>

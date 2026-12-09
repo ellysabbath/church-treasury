@@ -1,16 +1,28 @@
+
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  FiArrowLeft, FiFileText, FiImage, FiFile, FiCheckCircle,
-  FiXCircle, FiLoader, FiAlertCircle, FiInfo, FiPaperclip,
+  FiArrowLeft,
+  FiFileText,
+  FiImage,
+  FiFile,
+  FiCheckCircle,
+  FiXCircle,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiPaperclip,
   FiClipboard,
 } from "react-icons/fi";
+
 import { api } from "../../lib/api";
 import { money } from "../../lib/format";
 
 // ============================================================
 // TYPES
 // ============================================================
+
 type Attachment = {
   id: string;
   kind: string;
@@ -34,8 +46,50 @@ type Requisition = {
 };
 
 // ============================================================
+// HELPERS
+// ============================================================
+
+const toNumber = (value: string | number | null | undefined): number => {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  return 0;
+};
+
+const formatMoney = (value: string | number): string => {
+  return money(toNumber(value));
+};
+
+const getErrorMessage = (error: unknown): string => {
+  const err = error as {
+    response?: {
+      status?: number;
+      data?: {
+        detail?: string;
+        message?: string;
+      };
+    };
+    message?: string;
+  };
+
+  return (
+    err.response?.data?.detail ||
+    err.response?.data?.message ||
+    err.message ||
+    "Imeshindwa kupakia viambatanisho."
+  );
+};
+
+// ============================================================
 // LABELS
 // ============================================================
+
 const KIND_LABEL: Record<string, string> = {
   signed_form: "Fomu iliyojazwa & sahihi",
   quotations: "Nukuu 3 za bei",
@@ -44,7 +98,7 @@ const KIND_LABEL: Record<string, string> = {
   board_minutes: "Dakika za Bodi",
 };
 
-const KIND_ICON: Record<string, React.ReactNode> = {
+const KIND_ICON: Record<string, ReactNode> = {
   signed_form: <FiClipboard size={16} />,
   quotations: <FiFileText size={16} />,
   invoice: <FiFileText size={16} />,
@@ -53,8 +107,9 @@ const KIND_ICON: Record<string, React.ReactNode> = {
 };
 
 // ============================================================
-// MAIN
+// MAIN COMPONENT
 // ============================================================
+
 export default function RequisitionAttachments() {
   const { id } = useParams<{ id: string }>();
 
@@ -63,38 +118,63 @@ export default function RequisitionAttachments() {
   const [err, setErr] = useState("");
 
   // ============================================================
-  // LOAD
+  // LOAD REQUISITION
   // ============================================================
+
   useEffect(() => {
+    let mounted = true;
+
     const load = async () => {
       if (!id) {
-        setLoading(false);
+        if (mounted) {
+          setErr("Namba ya ombi haijapatikana.");
+          setLoading(false);
+        }
         return;
       }
-      setLoading(true);
-      setErr("");
+
       try {
+        setLoading(true);
+        setErr("");
+
         const { data } = await api.get(`/requisitions/${id}/`);
-        setRequisition(data);
-      } catch (e: any) {
-        if (e?.response?.status === 404) {
+
+        if (mounted) {
+          setRequisition(data as Requisition);
+        }
+      } catch (error: unknown) {
+        if (!mounted) return;
+
+        const response = error as {
+          response?: {
+            status?: number;
+          };
+        };
+
+        if (response.response?.status === 404) {
           setRequisition(null);
+          setErr("Ombi hili halipo.");
         } else {
-          setErr(
-            e?.response?.data?.detail ||
-              "Imeshindwa kupakia viambatanisho."
-          );
+          setErr(getErrorMessage(error));
         }
       } finally {
-        setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       }
     };
-    load();
+
+    void load();
+
+    return () => {
+      mounted = false;
+    };
   }, [id]);
 
   // ============================================================
-  // LOADING
+  // LOADING STATE
   // ============================================================
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
@@ -105,14 +185,25 @@ export default function RequisitionAttachments() {
   }
 
   // ============================================================
-  // NOT FOUND
+  // NOT FOUND STATE
   // ============================================================
+
   if (!requisition) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-400">
-        <FiAlertCircle size={40} className="mx-auto mb-2 text-slate-300" />
-        <p className="text-sm">{err || "Ombi hili halipo."}</p>
-        <Link to="/requisitions" className="btn mt-4 inline-block">
+        <FiAlertCircle
+          size={40}
+          className="mx-auto mb-2 text-slate-300"
+        />
+
+        <p className="text-sm">
+          {err || "Ombi hili halipo."}
+        </p>
+
+        <Link
+          to="/requisitions"
+          className="btn mt-4 inline-block"
+        >
           Rudi kwenye orodha
         </Link>
       </div>
@@ -120,62 +211,91 @@ export default function RequisitionAttachments() {
   }
 
   // ============================================================
-  // COMPUTE
+  // COMPUTE ATTACHMENT STATISTICS
   // ============================================================
-  const attachments = requisition.attachments || [];
-  const provided = attachments.filter((a) => a.provided).length;
+
+  const attachments = requisition.attachments ?? [];
+
+  const provided = attachments.filter(
+    (attachment) => attachment.provided
+  ).length;
+
   const total = attachments.length;
+
   const allProvided = provided === total && total > 0;
-  const percent = total > 0 ? (provided / total) * 100 : 0;
+
+  const percent =
+    total > 0 ? (provided / total) * 100 : 0;
 
   // ============================================================
   // RENDER
   // ============================================================
+
   return (
     <div className="space-y-4 max-w-2xl">
+
       {/* BREADCRUMB */}
+
       <div className="flex items-center gap-2 text-xs text-slate-500">
         <Link
           to="/requisitions"
           className="inline-flex items-center gap-1 hover:text-brand-600"
         >
-          <FiArrowLeft size={14} /> Maombi
+          <FiArrowLeft size={14} />
+          Maombi
         </Link>
+
         <span className="text-slate-300">/</span>
+
         <Link
           to={`/requisitions/${requisition.id}`}
           className="inline-flex items-center gap-1 hover:text-brand-600"
         >
           {requisition.code || requisition.id}
         </Link>
+
         <span className="text-slate-300">/</span>
-        <span className="text-slate-700 font-medium">Viambatanisho</span>
+
+        <span className="text-slate-700 font-medium">
+          Viambatanisho
+        </span>
       </div>
 
       {/* HEADER */}
+
       <div className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
           <FiPaperclip size={22} />
         </div>
+
         <div>
           <h1 className="page-title mb-0">
-            Viambatanisho vya {requisition.code || requisition.id}
+            Viambatanisho vya{" "}
+            {requisition.code || requisition.id}
           </h1>
+
           <p className="text-sm text-slate-500">
-            {requisition.department_name} · {money(requisition.amount)}
+            {requisition.department_name || "Idara haijatajwa"}
+            {" · "}
+            {formatMoney(requisition.amount)}
           </p>
         </div>
       </div>
 
-      {/* ERROR */}
+      {/* ERROR MESSAGE */}
+
       {err && (
         <div className="flex items-start gap-2 bg-red-50 text-red-700 text-sm px-3 py-2 rounded-lg border border-red-200">
-          <FiAlertCircle size={16} className="mt-0.5 shrink-0" />
+          <FiAlertCircle
+            size={16}
+            className="mt-0.5 shrink-0"
+          />
           <span>{err}</span>
         </div>
       )}
 
       {/* SUMMARY CARD */}
+
       <div
         className={`rounded-xl border p-4 ${
           allProvided
@@ -185,32 +305,58 @@ export default function RequisitionAttachments() {
       >
         <div className="flex items-center gap-2 mb-2">
           {allProvided ? (
-            <FiCheckCircle className="text-emerald-700" size={18} />
+            <FiCheckCircle
+              className="text-emerald-700"
+              size={18}
+            />
           ) : (
-            <FiAlertCircle className="text-amber-700" size={18} />
+            <FiAlertCircle
+              className="text-amber-700"
+              size={18}
+            />
           )}
+
           <span
             className={`font-semibold ${
-              allProvided ? "text-emerald-900" : "text-amber-900"
+              allProvided
+                ? "text-emerald-900"
+                : "text-amber-900"
             }`}
           >
             {allProvided
               ? "Viambatanisho vyote vimewekwa"
-              : "Baadhi ya viambatanisho havijawedkwa"}
+              : "Baadhi ya viambatanisho havijawekwa"}
           </span>
         </div>
+
         <div className="flex justify-between text-xs mb-2">
-          <span className={allProvided ? "text-emerald-800" : "text-amber-800"}>
+          <span
+            className={
+              allProvided
+                ? "text-emerald-800"
+                : "text-amber-800"
+            }
+          >
             {provided} / {total} vimewekwa
           </span>
-          <span className={allProvided ? "text-emerald-800" : "text-amber-800"}>
+
+          <span
+            className={
+              allProvided
+                ? "text-emerald-800"
+                : "text-amber-800"
+            }
+          >
             {percent.toFixed(0)}%
           </span>
         </div>
+
         <div className="w-full bg-white/60 rounded-full h-2 overflow-hidden">
           <div
             className={`h-2 rounded-full transition-all ${
-              allProvided ? "bg-emerald-600" : "bg-amber-500"
+              allProvided
+                ? "bg-emerald-600"
+                : "bg-amber-500"
             }`}
             style={{ width: `${percent}%` }}
           />
@@ -218,6 +364,7 @@ export default function RequisitionAttachments() {
       </div>
 
       {/* ATTACHMENTS LIST */}
+
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 bg-brand-50">
           <h2 className="font-semibold text-brand-800 text-sm">
@@ -227,38 +374,50 @@ export default function RequisitionAttachments() {
 
         {attachments.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
-            <FiPaperclip size={32} className="mx-auto mb-2 text-slate-300" />
-            <p className="text-sm">Hakuna viambatanisho vilivyowekwa.</p>
+            <FiPaperclip
+              size={32}
+              className="mx-auto mb-2 text-slate-300"
+            />
+
+            <p className="text-sm">
+              Hakuna viambatanisho vilivyowekwa.
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {attachments.map((a) => (
+            {attachments.map((attachment) => (
               <div
-                key={a.id}
+                key={attachment.id}
                 className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-brand-50/40"
               >
                 <div className="flex items-center gap-3 flex-1 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                      a.provided
+                      attachment.provided
                         ? "bg-emerald-100 text-emerald-700"
                         : "bg-slate-100 text-slate-500"
                     }`}
                   >
-                    {KIND_ICON[a.kind] ?? <FiFile size={16} />}
+                    {KIND_ICON[attachment.kind] ?? (
+                      <FiFile size={16} />
+                    )}
                   </div>
+
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium text-slate-800">
-                      {KIND_LABEL[a.kind] ?? a.kind}
+                      {KIND_LABEL[attachment.kind] ??
+                        attachment.kind}
                     </div>
-                    {a.file ? (
+
+                    {attachment.file ? (
                       <a
-                        href={a.file}
+                        href={attachment.file}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-brand-600 hover:underline inline-flex items-center gap-1 mt-0.5"
                       >
-                        <FiFile size={11} /> Angalia faili
+                        <FiFile size={11} />
+                        Angalia faili
                       </a>
                     ) : (
                       <div className="text-xs text-slate-400 mt-0.5">
@@ -269,13 +428,15 @@ export default function RequisitionAttachments() {
                 </div>
 
                 <div className="shrink-0">
-                  {a.provided ? (
+                  {attachment.provided ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200">
-                      <FiCheckCircle size={11} /> Ndiyo
+                      <FiCheckCircle size={11} />
+                      Ndiyo
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border bg-red-50 text-red-700 border-red-200">
-                      <FiXCircle size={11} /> Hapana
+                      <FiXCircle size={11} />
+                      Hapana
                     </span>
                   )}
                 </div>
@@ -285,22 +446,30 @@ export default function RequisitionAttachments() {
         )}
       </div>
 
-      {/* INFO */}
+      {/* INFORMATION */}
+
       <div className="flex items-start gap-2 bg-brand-50 text-brand-800 text-sm px-3 py-2 rounded-lg border border-brand-200">
-        <FiInfo size={16} className="mt-0.5 shrink-0" />
+        <FiInfo
+          size={16}
+          className="mt-0.5 shrink-0"
+        />
+
         <span>
-          Viambatanisho vinahitajika kulingana na kiasi cha ombi. Nukuu 3 za bei
-          zinahitajika kama kiasi ni zaidi ya TZS 200,000.
+          Viambatanisho vinahitajika kulingana na kiasi cha ombi.
+          Nukuu 3 za bei zinahitajika kama kiasi ni zaidi ya TZS
+          200,000.
         </span>
       </div>
 
       {/* ACTIONS */}
+
       <div className="flex justify-between gap-2">
         <Link
           to={`/requisitions/${requisition.id}`}
           className="btn inline-flex items-center gap-1"
         >
-          <FiArrowLeft size={14} /> Rudi kwenye Ombi
+          <FiArrowLeft size={14} />
+          Rudi kwenye Ombi
         </Link>
       </div>
     </div>
