@@ -1,29 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiHome, FiTrendingUp, FiTrendingDown,
-  FiGift, FiPlusCircle, FiFileText, FiBarChart2,
-  FiArrowUp, FiArrowDown, FiMinus, FiCalendar,
-  FiRefreshCw, FiLoader, FiInfo,
+  FiHome,
+  FiTrendingUp,
+  FiTrendingDown,
+  FiGift,
+  FiPlusCircle,
+  FiFileText,
+  FiBarChart2,
+  FiArrowUp,
+  FiArrowDown,
+  FiMinus,
+  FiCalendar,
+  FiRefreshCw,
+  FiLoader,
+  FiInfo,
 } from "react-icons/fi";
 import { FaCampground } from "react-icons/fa6";
-import { api } from "../lib/api";
-import StatCard from "../components/StatCard";
-import { SEC_BREAKDOWN, sadakaSplit, currentMonth } from "../lib/compute";
-import { money } from "../lib/format";
 import { FaCashRegister } from "react-icons/fa";
+
+import { api } from "../lib/api";
+
+import StatCard from "../components/StatCard";
+import { currentMonth } from "../lib/compute";
+import { money } from "../lib/format";
 
 // ============================================================
 // TYPES
 // ============================================================
+type MoneyValue = string | number | null | undefined;
+
 type Church = {
   id: string;
   name: string;
   code: string;
-  address: string;
-  mtaa: string;
-  mtaa_name: string;
-  status: "ACTIVE" | "INACTIVE";
+  address?: string;
+  mtaa?: string;
+  mtaa_name?: string;
+  status?: "ACTIVE" | "INACTIVE";
+};
+
+type SpecialOffering = {
+  id?: string;
+  name: string;
+  bucket: "SEC" | "LOCAL";
+  amount: MoneyValue;
+};
+
+type DeptIncome = {
+  department: string;
+  department_name?: string;
+  amount: MoneyValue;
 };
 
 type Entry = {
@@ -32,49 +59,62 @@ type Entry = {
   date?: string;
   sabbath_number?: number;
   month: string;
-  tithe: string | number;
-  sadaka_total: string | number;
-  camps_sec: string | number;
-  camps_local: string | number;
-  special_offerings?: { id: string; name: string; amount: string | number }[];
-  dept_incomes?: { department: string; amount: string | number }[];
+
+  tithe: MoneyValue;
+  sadaka_58_sec: MoneyValue;
+  camps_sec: MoneyValue;
+
+  sadaka_42_local: MoneyValue;
+  majengo_local: MoneyValue;
+  camps_local: MoneyValue;
+
+  special_offerings?: SpecialOffering[];
+  dept_incomes?: DeptIncome[];
 };
 
 type Expense = {
   id: string;
   church: string;
   month: string;
-  amount: string | number;
+  amount: MoneyValue;
 };
 
 // ============================================================
-// SAFE FETCH
+// HELPERS
 // ============================================================
-async function safeGet<T>(url: string, config?: any): Promise<T[]> {
-  try {
-    const { data } = await api.get(url, config);
-    if (Array.isArray(data)) return data as T[];
-    if (data?.results && Array.isArray(data.results)) return data.results as T[];
-    return [];
-  } catch (err: any) {
-    if ([401, 403, 404].includes(err?.response?.status)) {
-      console.warn(`[Dashboard] ${url} → ${err.response.status} (ignored)`);
-      return [];
-    }
-    throw err;
+function toNumber(value: MoneyValue): number {
+  if (value === null || value === undefined || value === "") return 0;
+  const parsed =
+    typeof value === "number"
+      ? value
+      : Number(String(value).replace(/,/g, "").trim());
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function extractList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "results" in data &&
+    Array.isArray((data as any).results)
+  ) {
+    return (data as any).results as T[];
   }
+  return [];
 }
 
 // ============================================================
 // MAIN
 // ============================================================
 export default function Dashboard() {
+  
+
   const [churches, setChurches] = useState<Church[]>([]);
   const [allEntries, setAllEntries] = useState<Entry[]>([]);
   const [allExpenses, setAllExpenses] = useState<Expense[]>([]);
-  const [activeChurchId, setActiveChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
+
+  const [activeChurchId, setActiveChurchId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -87,149 +127,209 @@ export default function Dashboard() {
   }, []);
 
   // ============================================================
-  // LOAD
+  // LOAD (API)
   // ============================================================
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
+
     setWarnings([]);
 
-    const [c, e, exp] = await Promise.allSettled([
-      safeGet<Church>("/churches/"),
-      safeGet<Entry>("/entries/"),
-      safeGet<Expense>("/expenses/"),
-    ]);
+    try {
+      const [cRes, eRes, expRes] = await Promise.allSettled([
+        api.get("/churches/"),
+        api.get("/entries/"),
+        api.get("/expenses/"),
+      ]);
 
-    const warns: string[] = [];
+      const warns: string[] = [];
 
-    if (c.status === "fulfilled") {
-      setChurches(c.value);
-      // Kama activeChurchId haipo kwenye list, chagua ya kwanza
-      if (c.value.length > 0 && !c.value.find((x) => x.id === activeChurchId)) {
-        const first = c.value[0].id;
-        setActiveChurchId(first);
-        localStorage.setItem("lcts:activeChurchId", first);
+      // CHURCHES
+      if (cRes.status === "fulfilled") {
+        const list = extractList<Church>(cRes.value.data);
+        setChurches(list);
+
+        // Chagua church ya kwanza kama activeChurchId haipo
+        if (list.length > 0 && !list.find((x) => x.id === activeChurchId)) {
+          setActiveChurchId(list[0].id);
+        }
+      } else {
+        setChurches([]);
+        warns.push("Makanisa hayakupatikana.");
       }
-    } else {
-      setChurches([]);
-      warns.push("Makanisa hayakupatikana.");
+
+      // ENTRIES
+      if (eRes.status === "fulfilled") {
+        setAllEntries(extractList<Entry>(eRes.value.data));
+      } else {
+        setAllEntries([]);
+        warns.push("Maingizo hayakupatikana.");
+      }
+
+      // EXPENSES
+      if (expRes.status === "fulfilled") {
+        setAllExpenses(extractList<Expense>(expRes.value.data));
+      } else {
+        setAllExpenses([]);
+        warns.push("Matumizi hayakupatikana.");
+      }
+
+      setWarnings(warns);
+    } catch (e) {
+      console.error("[Dashboard] load error:", e);
+      setWarnings(["Imeshindwa kupakia taarifa."]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    if (e.status === "fulfilled") setAllEntries(e.value);
-    else { setAllEntries([]); warns.push("Maingizo hayakupatikana."); }
-
-    if (exp.status === "fulfilled") setAllExpenses(exp.value);
-    else { setAllExpenses([]); warns.push("Matumizi hayakupatikana."); }
-
-    if (warns.length) setWarnings(warns);
-    setLoading(false);
-    setRefreshing(false);
   };
 
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ============================================================
-  // COMPUTE
+  // ACTIVE CHURCH
   // ============================================================
   const activeChurch = useMemo(
     () => churches.find((x) => x.id === activeChurchId) || churches[0],
     [churches, activeChurchId]
   );
 
+  // ============================================================
+  // FILTER ENTRIES / EXPENSES
+  // ============================================================
   const entries = useMemo(
-    () => (activeChurch ? allEntries.filter((e) => e.church === activeChurch.id) : []),
+    () =>
+      activeChurch
+        ? allEntries.filter((e) => e.church === activeChurch.id)
+        : [],
     [allEntries, activeChurch]
   );
+
   const expenses = useMemo(
-    () => (activeChurch ? allExpenses.filter((e) => e.church === activeChurch.id) : []),
+    () =>
+      activeChurch
+        ? allExpenses.filter((e) => e.church === activeChurch.id)
+        : [],
     [allExpenses, activeChurch]
   );
 
-  const me = useMemo(
-    () =>
-      entries
-        .filter((e) => e.month === month)
-        .map((e) => ({
-          id: e.id,
-          churchId: e.church,
-          date: e.date || "",
-          sabbathNumber: (e.sabbath_number || 1) as 1 | 2 | 3 | 4 | 5,
-          month: e.month,
-          tithe: Number(e.tithe),
-          sadakaTotal: Number(e.sadaka_total),
-          campsSEC: Number(e.camps_sec),
-          campsLocal: Number(e.camps_local),
-          specialOfferings: (e.special_offerings || []).map((s) => ({
-            name: s.name,
-            amount: Number(s.amount),
-          })),
-          departmentIncomes: (e.dept_incomes || []).reduce(
-            (acc: Record<string, number>, d) => {
-              acc[d.department] = Number(d.amount);
-              return acc;
-            },
-            {}
-          ),
-          receiptNo: "",
-          enteredBy: "",
-          closed: false,
-        })),
-    [entries, month]
-  );
+  // ============================================================
+  // A: SEC (AMANA) — mwezi huu
+  // ============================================================
+  const sec = useMemo(() => {
+    const monthly = entries.filter((e) => e.month === month);
 
-  const prev = useMemo(
-    () =>
-      entries
-        .filter((e) => e.month === prevMonth)
-        .map((e) => ({
-          id: e.id,
-          churchId: e.church,
-          date: e.date || "",
-          sabbathNumber: (e.sabbath_number || 1) as 1 | 2 | 3 | 4 | 5,
-          month: e.month,
-          tithe: Number(e.tithe),
-          sadakaTotal: Number(e.sadaka_total),
-          campsSEC: Number(e.camps_sec),
-          campsLocal: Number(e.camps_local),
-          specialOfferings: (e.special_offerings || []).map((s) => ({
-            name: s.name,
-            amount: Number(s.amount),
-          })),
-          departmentIncomes: (e.dept_incomes || []).reduce(
-            (acc: Record<string, number>, d) => {
-              acc[d.department] = Number(d.amount);
-              return acc;
-            },
-            {}
-          ),
-          receiptNo: "",
-          enteredBy: "",
-          closed: false,
-        })),
-    [entries, prevMonth]
-  );
+    let tithe = 0;
+    let sadaka58 = 0;
+    let camps = 0;
+    let specials = 0;
 
-  const b = useMemo(() => SEC_BREAKDOWN(me), [me]);
-  const bPrev = useMemo(() => SEC_BREAKDOWN(prev), [prev]);
+    for (const e of monthly) {
+      tithe += toNumber(e.tithe);
+      sadaka58 += toNumber(e.sadaka_58_sec);
+      camps += toNumber(e.camps_sec);
 
-  const sadakaChurch = useMemo(
-    () => me.reduce((s, e) => s + sadakaSplit(e.sadakaTotal).local, 0),
-    [me]
-  );
+      specials += (e.special_offerings || [])
+        .filter((s) => s.bucket === "SEC")
+        .reduce((sum, x) => sum + toNumber(x.amount), 0);
+    }
 
+    return {
+      tithe,
+      sadaka58,
+      camps,
+      specials,
+      total: tithe + sadaka58 + camps + specials,
+      sabbaths: monthly.length,
+    };
+  }, [entries, month]);
+
+  // ============================================================
+  // A: SEC — mwezi uliopita
+  // ============================================================
+  const secPrev = useMemo(() => {
+    const monthly = entries.filter((e) => e.month === prevMonth);
+
+    let tithe = 0;
+    let sadaka58 = 0;
+    let camps = 0;
+    let specials = 0;
+
+    for (const e of monthly) {
+      tithe += toNumber(e.tithe);
+      sadaka58 += toNumber(e.sadaka_58_sec);
+      camps += toNumber(e.camps_sec);
+
+      specials += (e.special_offerings || [])
+        .filter((s) => s.bucket === "SEC")
+        .reduce((sum, x) => sum + toNumber(x.amount), 0);
+    }
+
+    return {
+      tithe,
+      sadaka58,
+      camps,
+      specials,
+      total: tithe + sadaka58 + camps + specials,
+    };
+  }, [entries, prevMonth]);
+
+  // ============================================================
+  // B: KANISA (LOCAL) — mwezi huu
+  // ============================================================
+  const kanisa = useMemo(() => {
+    const monthly = entries.filter((e) => e.month === month);
+
+    let sadaka42 = 0;
+    let majengo = 0;
+    let camps = 0;
+    let specials = 0;
+    let depts = 0;
+
+    for (const e of monthly) {
+      sadaka42 += toNumber(e.sadaka_42_local);
+      majengo += toNumber(e.majengo_local);
+      camps += toNumber(e.camps_local);
+
+      specials += (e.special_offerings || [])
+        .filter((s) => s.bucket === "LOCAL")
+        .reduce((sum, x) => sum + toNumber(x.amount), 0);
+
+      depts += (e.dept_incomes || []).reduce(
+        (sum, d) => sum + toNumber(d.amount),
+        0
+      );
+    }
+
+    return {
+      sadaka42,
+      majengo,
+      camps,
+      specials,
+      depts,
+      total: sadaka42 + majengo + camps + specials + depts,
+    };
+  }, [entries, month]);
+
+  // ============================================================
+  // EXPENSES — mwezi huu
+  // ============================================================
   const totalExpenses = useMemo(
     () =>
       expenses
         .filter((x) => x.month === month)
-        .reduce((s, x) => s + Number(x.amount), 0),
+        .reduce((s, x) => s + toNumber(x.amount), 0),
     [expenses, month]
   );
 
-  const diff = b.total - bPrev.total;
-  const pct = bPrev.total > 0 ? (diff / bPrev.total) * 100 : 0;
+  // ============================================================
+  // COMPARISON
+  // ============================================================
+  const diff = sec.total - secPrev.total;
+  const pct = secPrev.total > 0 ? (diff / secPrev.total) * 100 : 0;
 
   // ============================================================
   // LOADING / NO CHURCH
@@ -247,9 +347,14 @@ export default function Dashboard() {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
         <FiHome size={32} className="mx-auto mb-2 text-slate-300" />
-        <div className="font-semibold text-slate-700 mb-1">Hakuna kanisa bado</div>
+        <div className="font-semibold text-slate-700 mb-1">
+          Hakuna kanisa bado
+        </div>
         <p className="text-sm mb-4">Ongeza kanisa la kwanza kuanza.</p>
-        <Link to="/churches" className="btn-primary inline-flex items-center gap-1.5">
+        <Link
+          to="/churches"
+          className="btn-primary inline-flex items-center gap-1.5"
+        >
           <FiPlusCircle size={16} /> Ongeza Kanisa
         </Link>
       </div>
@@ -277,16 +382,20 @@ export default function Dashboard() {
             </p>
           </div>
         </div>
+
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
             <FiCalendar size={14} /> {month}
           </span>
           <button
-            onClick={() => load(true)}
+            onClick={() => void load(true)}
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </div>
@@ -309,43 +418,132 @@ export default function Dashboard() {
 
       {/* QUICK ACTIONS */}
       <div className="flex flex-wrap gap-2">
-        <Link to="/entries/new" className="btn-primary inline-flex items-center gap-1.5">
+        <Link
+          to="/entries/new"
+          className="btn-primary inline-flex items-center gap-1.5"
+        >
           <FiPlusCircle size={15} /> Ingizo Jipya
         </Link>
-        <Link to="/church/expenses/new" className="btn inline-flex items-center gap-1.5">
+        <Link
+          to="/church/expenses/new"
+          className="btn inline-flex items-center gap-1.5"
+        >
           <FiTrendingDown size={15} /> Matumizi Mapya
         </Link>
-        <Link to="/statement" className="btn inline-flex items-center gap-1.5">
+        <Link
+          to="/statement"
+          className="btn inline-flex items-center gap-1.5"
+        >
           <FiFileText size={15} /> Financial Statement
         </Link>
-        <Link to="/reports/sec" className="btn inline-flex items-center gap-1.5">
+        <Link
+          to="/reports/sec"
+          className="btn inline-flex items-center gap-1.5"
+        >
           <FiBarChart2 size={15} /> SEC Monthly
         </Link>
       </div>
 
-      {/* SEC BREAKDOWN CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Zaka (SEC)" value={money(b.tithe)} tone="blue" />
-        <StatCard label="Sadaka 50% (SEC)" value={money(b.sadakaSEC)} tone="blue" />
-        <StatCard label="Makambi (SEC)" value={money(b.camps)} tone="blue" />
-        <StatCard label="Sadaka Maalum" value={money(b.specials)} tone="blue" />
+      {/* ============================================================
+          A: SEC BREAKDOWN CARDS
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-brand-800 uppercase mb-2">
+          A: Pesa ya Amana (Jimbo)
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="Zaka (SEC)"
+            value={money(sec.tithe)}
+            tone="blue"
+          />
+          <StatCard
+            label="58% Sadaka (SEC)"
+            value={money(sec.sadaka58)}
+            tone="blue"
+          />
+          <StatCard
+            label="Makambi (SEC)"
+            value={money(sec.camps)}
+            tone="blue"
+          />
+          <StatCard
+            label="Sadaka Nyinginezo"
+            value={money(sec.specials)}
+            tone="blue"
+          />
+        </div>
       </div>
 
-      {/* GRAND TOTAL + COMPARISON */}
+      {/* ============================================================
+          B: KANISA BREAKDOWN CARDS
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-emerald-800 uppercase mb-2">
+          B: Pesa ya Kanisa (Local)
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatCard
+            label="42% Sadaka (Kanisa)"
+            value={money(kanisa.sadaka42)}
+            tone="green"
+          />
+          <StatCard
+            label="Majengo"
+            value={money(kanisa.majengo)}
+            tone="green"
+          />
+          <StatCard
+            label="Makambi (Local)"
+            value={money(kanisa.camps)}
+            tone="green"
+          />
+          <StatCard
+            label="Sadaka Maalum"
+            value={money(kanisa.specials)}
+            tone="green"
+          />
+        </div>
+      </div>
+
+      {/* ============================================================
+          GRAND TOTAL + COMPARISON
+         ============================================================ */}
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="md:col-span-2 bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl shadow-sm p-5">
-          <div className="text-sm opacity-90">Jumla Kuu ya Amana (SEC)</div>
-          <div className="text-3xl font-bold mt-1">{money(b.total)}</div>
-          <div className="text-xs opacity-80 mt-1">
-            Sabato {me.length} zimeingizwa mwezi huu · {month}
+        <div className="md:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+          <div className="text-sm text-slate-500">C: Jumla Kuu (A + B)</div>
+          <div className="text-3xl font-bold mt-1 text-slate-800">
+            {money(sec.total + kanisa.total)}
+          </div>
+          <div className="text-xs text-slate-500 mt-1">
+            Sabato {sec.sabbaths} zimeingizwa mwezi huu · {month}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 mt-4 text-xs">
+            <div className="bg-slate-50 rounded-lg p-2 border border-slate-200">
+              <div className="text-slate-500">A: Amana (SEC)</div>
+              <div className="font-bold text-base text-slate-800">
+                {money(sec.total)}
+              </div>
+            </div>
+            <div className="bg-slate-50 rounded-lg p-2 border border-slate-200">
+              <div className="text-slate-500">B: Kanisa (Local)</div>
+              <div className="font-bold text-base text-slate-800">
+                {money(kanisa.total)}
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-between">
           <div>
-            <div className="text-xs text-slate-500">Mwezi uliopita</div>
-            <div className="text-sm font-semibold text-slate-800 mt-1">{prevMonth}</div>
-            <div className="text-lg font-bold text-slate-800 mt-1">{money(bPrev.total)}</div>
+            <div className="text-xs text-slate-500">Mwezi uliopita (Amana)</div>
+            <div className="text-sm font-semibold text-slate-800 mt-1">
+              {prevMonth}
+            </div>
+            <div className="text-lg font-bold text-slate-800 mt-1">
+              {money(secPrev.total)}
+            </div>
           </div>
           <div
             className={`mt-3 inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg px-2.5 py-1 w-fit ${
@@ -356,41 +554,129 @@ export default function Dashboard() {
                 : "bg-slate-50 text-slate-600 border border-slate-200"
             }`}
           >
-            {diff > 0 ? <FiArrowUp size={14} /> : diff < 0 ? <FiArrowDown size={14} /> : <FiMinus size={14} />}
-            {diff === 0 ? "Hakuna mabadiliko" : `${Math.abs(pct).toFixed(1)}%`}
+            {diff > 0 ? (
+              <FiArrowUp size={14} />
+            ) : diff < 0 ? (
+              <FiArrowDown size={14} />
+            ) : (
+              <FiMinus size={14} />
+            )}
+            {diff === 0
+              ? "Hakuna mabadiliko"
+              : `${Math.abs(pct).toFixed(1)}%`}
           </div>
         </div>
       </div>
 
-      {/* INCOME / EXPENSE / COUNT */}
+      {/* ============================================================
+          INCOME / EXPENSE / COUNT
+         ============================================================ */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
             <FiTrendingUp size={14} /> Sadaka → Kanisa
           </div>
-          <div className="text-xl font-bold mt-1 text-emerald-800">{money(sadakaChurch)}</div>
+          <div className="text-xl font-bold mt-1 text-slate-800">
+            {money(kanisa.sadaka42)}
+          </div>
         </div>
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-red-700">
             <FiTrendingDown size={14} /> Matumizi ya Mwezi
           </div>
-          <div className="text-xl font-bold mt-1 text-red-800">{money(totalExpenses)}</div>
+          <div className="text-xl font-bold mt-1 text-slate-800">
+            {money(totalExpenses)}
+          </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
             <FaCashRegister size={14} /> Sabato Zilizoingizwa
           </div>
-          <div className="text-xl font-bold mt-1 text-slate-800">{me.length}</div>
+          <div className="text-xl font-bold mt-1 text-slate-800">
+            {sec.sabbaths}
+          </div>
         </div>
       </div>
 
-      {/* BREAKDOWN BARS */}
+      {/* ============================================================
+          BREAKDOWN BARS — A
+         ============================================================ */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
-        <h2 className="font-semibold text-slate-800 text-sm">Mgawanyo wa Amana</h2>
-        <BreakdownBar label="Zaka" value={b.tithe} total={b.total} color="bg-brand-600" icon={<FaCashRegister size={12} />} />
-        <BreakdownBar label="Sadaka 50%" value={b.sadakaSEC} total={b.total} color="bg-brand-400" icon={<FiTrendingUp size={12} />} />
-        <BreakdownBar label="Makambi" value={b.camps} total={b.total} color="bg-emerald-500" icon={<FaCampground size={12} />} />
-        <BreakdownBar label="Sadaka Maalum" value={b.specials} total={b.total} color="bg-amber-500" icon={<FiGift size={12} />} />
+        <h2 className="font-semibold text-slate-800 text-sm">
+          Mgawanyo wa Amana (A)
+        </h2>
+        <BreakdownBar
+          label="Zaka"
+          value={sec.tithe}
+          total={sec.total}
+          color="bg-brand-600"
+          icon={<FaCashRegister size={12} />}
+        />
+        <BreakdownBar
+          label="58% Sadaka"
+          value={sec.sadaka58}
+          total={sec.total}
+          color="bg-brand-400"
+          icon={<FiTrendingUp size={12} />}
+        />
+        <BreakdownBar
+          label="Makambi (SEC)"
+          value={sec.camps}
+          total={sec.total}
+          color="bg-emerald-500"
+          icon={<FaCampground size={12} />}
+        />
+        <BreakdownBar
+          label="Sadaka Nyinginezo"
+          value={sec.specials}
+          total={sec.total}
+          color="bg-amber-500"
+          icon={<FiGift size={12} />}
+        />
+      </div>
+
+      {/* ============================================================
+          BREAKDOWN BARS — B
+         ============================================================ */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h2 className="font-semibold text-slate-800 text-sm">
+          Mgawanyo wa Kanisa (B)
+        </h2>
+        <BreakdownBar
+          label="42% Sadaka"
+          value={kanisa.sadaka42}
+          total={kanisa.total}
+          color="bg-emerald-600"
+          icon={<FiTrendingUp size={12} />}
+        />
+        <BreakdownBar
+          label="Majengo"
+          value={kanisa.majengo}
+          total={kanisa.total}
+          color="bg-emerald-400"
+          icon={<FiFileText size={12} />}
+        />
+        <BreakdownBar
+          label="Makambi (Local)"
+          value={kanisa.camps}
+          total={kanisa.total}
+          color="bg-teal-500"
+          icon={<FaCampground size={12} />}
+        />
+        <BreakdownBar
+          label="Sadaka Maalum"
+          value={kanisa.specials}
+          total={kanisa.total}
+          color="bg-amber-500"
+          icon={<FiGift size={12} />}
+        />
+        <BreakdownBar
+          label="Mapato ya Idara"
+          value={kanisa.depts}
+          total={kanisa.total}
+          color="bg-slate-500"
+          icon={<FiBarChart2 size={12} />}
+        />
       </div>
     </div>
   );
@@ -400,7 +686,11 @@ export default function Dashboard() {
 // BREAKDOWN BAR
 // ============================================================
 function BreakdownBar({
-  label, value, total, color, icon,
+  label,
+  value,
+  total,
+  color,
+  icon,
 }: {
   label: string;
   value: number;
