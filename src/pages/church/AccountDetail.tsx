@@ -1,9 +1,18 @@
+// ============================================================
+// src/pages/church/AccountDetail.tsx
+// ============================================================
 import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
-  FiBriefcase, FiArrowLeft, FiRefreshCw, FiLoader,
-  FiAlertCircle, FiInfo, FiTrendingDown,
-   FiCalendar, FiFileText,
+  FiBriefcase,
+  FiArrowLeft,
+  FiRefreshCw,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiTrendingDown,
+  FiCalendar,
+  FiFileText,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
 import StatCard from "../../components/StatCard";
@@ -25,8 +34,15 @@ type Entry = {
   church: string;
   month: string;
   sadaka_total: string | number;
-  special_offerings?: { id: string; name: string; amount: string | number }[];
-  dept_incomes?: { department: string; amount: string | number }[];
+  special_offerings?: {
+    id: string;
+    name: string;
+    amount: string | number;
+  }[];
+  dept_incomes?: {
+    department: string;
+    amount: string | number;
+  }[];
 };
 
 type Expense = {
@@ -50,21 +66,63 @@ type Transfer = {
   reason: string;
 };
 
+type Church = {
+  id: string;
+  name: string;
+  code?: string;
+};
+
 // ============================================================
-// SAFE FETCH
+// HELPERS
 // ============================================================
-async function safeGet<T>(url: string, config?: any): Promise<T[]> {
+function toNumber(value: string | number | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const parsed = Number(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+async function safeGet<T>(
+  url: string,
+  config?: { params?: Record<string, unknown> }
+): Promise<T[]> {
   try {
     const { data } = await api.get(url, config);
     if (Array.isArray(data)) return data as T[];
-    if (data?.results && Array.isArray(data.results)) return data.results as T[];
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "results" in data &&
+      Array.isArray((data as { results?: unknown }).results)
+    ) {
+      return (data as { results: T[] }).results;
+    }
     return [];
-  } catch (err: any) {
-    if ([401, 403, 404].includes(err?.response?.status)) {
-      console.warn(`[AccountDetail] ${url} → ${err.response.status} (ignored)`);
+  } catch (error: unknown) {
+    const status = (error as { response?: { status?: number } })?.response
+      ?.status;
+    if (status && [401, 403, 404].includes(status)) {
+      console.warn(`[AccountDetail] ${url} -> ${status} (ignored)`);
       return [];
     }
-    throw err;
+    throw error;
+  }
+}
+
+async function safeGetOne<T>(url: string): Promise<T | null> {
+  try {
+    const { data } = await api.get(url);
+    return (data as T) ?? null;
+  } catch (error: unknown) {
+    const status = (error as { response?: { status?: number } })?.response
+      ?.status;
+    if (status && [401, 403, 404].includes(status)) {
+      console.warn(`[AccountDetail] ${url} -> ${status} (ignored)`);
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -83,9 +141,7 @@ export default function AccountDetail() {
   const [err, setErr] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const [activeChurchId, setActiveChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
+  const activeChurchId = localStorage.getItem("lcts:activeChurchId") || "";
   const [activeChurchName, setActiveChurchName] = useState<string>("Kanisa");
 
   const m = currentMonth();
@@ -102,38 +158,53 @@ export default function AccountDetail() {
     if (!id) {
       setErr("Hakuna ID ya akaunti.");
       setLoading(false);
+      setRefreshing(false);
       return;
     }
 
     const [d, e, exp, t, c] = await Promise.allSettled([
-      // Fetch department by ID
-      api.get(`/departments/${id}/`).then((r) => [r.data]),
-      safeGet<Entry>("/entries/", { params: { month: m, church: activeChurchId } }),
-      safeGet<Expense>("/expenses/", { params: { month: m, church: activeChurchId } }),
-      safeGet<Transfer>("/transfers/", { params: { church: activeChurchId } }),
-      safeGet<any>("/churches/"),
+      safeGetOne<Department>(`/departments/${id}/`),
+      safeGet<Entry>("/entries/", {
+        params: { month: m, church: activeChurchId },
+      }),
+      safeGet<Expense>("/expenses/", {
+        params: { month: m, church: activeChurchId },
+      }),
+      safeGet<Transfer>("/transfers/", {
+        params: { church: activeChurchId },
+      }),
+      safeGet<Church>("/churches/"),
     ]);
 
     const warns: string[] = [];
 
-    if (d.status === "fulfilled" && d.value?.[0]) {
-      setDepartment(d.value[0] as Department);
+    if (d.status === "fulfilled" && d.value) {
+      setDepartment(d.value);
     } else {
       setDepartment(null);
       warns.push("Idara haikupatikana.");
     }
 
     if (e.status === "fulfilled") setEntries(e.value);
-    else { setEntries([]); warns.push("Maingizo hayakupatikana."); }
+    else {
+      setEntries([]);
+      warns.push("Maingizo hayakupatikana.");
+    }
 
     if (exp.status === "fulfilled") setExpenses(exp.value);
-    else { setExpenses([]); warns.push("Matumizi hayakupatikana."); }
+    else {
+      setExpenses([]);
+      warns.push("Matumizi hayakupatikana.");
+    }
 
     if (t.status === "fulfilled") setTransfers(t.value);
-    else { setTransfers([]); warns.push("Uhamishaji haukupatikana."); }
+    else {
+      setTransfers([]);
+      warns.push("Uhamishaji haukupatikana.");
+    }
 
     if (c.status === "fulfilled" && activeChurchId) {
-      const ch = c.value.find((x: any) => x.id === activeChurchId);
+      const ch = c.value.find((x) => x.id === activeChurchId);
       if (ch) setActiveChurchName(ch.name);
     }
 
@@ -158,22 +229,22 @@ export default function AccountDetail() {
     let income = 0;
     for (const e of entries) {
       if (department.is_auto_sadaka) {
-        income += Number(e.sadaka_total) * 0.5;
+        income += toNumber(e.sadaka_total) * 0.5;
       }
       const din = e.dept_incomes?.find((x) => x.department === department.id);
-      if (din) income += Number(din.amount);
+      if (din) income += toNumber(din.amount);
     }
 
     const spent = expenses
       .filter((x) => x.department === department.id)
-      .reduce((s, x) => s + Number(x.amount), 0);
+      .reduce((s, x) => s + toNumber(x.amount), 0);
 
     const transferIn = transfers
       .filter((x) => x.to_dept === department.id)
-      .reduce((s, x) => s + Number(x.amount), 0);
+      .reduce((s, x) => s + toNumber(x.amount), 0);
     const transferOut = transfers
       .filter((x) => x.from_dept === department.id)
-      .reduce((s, x) => s + Number(x.amount), 0);
+      .reduce((s, x) => s + toNumber(x.amount), 0);
 
     const netIncome = income + transferIn - transferOut;
     const closing = netIncome - spent;
@@ -188,7 +259,7 @@ export default function AccountDetail() {
   );
 
   // ============================================================
-  // LOADING / NOT FOUND
+  // LOADING
   // ============================================================
   if (loading) {
     return (
@@ -199,13 +270,21 @@ export default function AccountDetail() {
     );
   }
 
+  // ============================================================
+  // NOT FOUND
+  // ============================================================
   if (!department) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
         <FiBriefcase size={32} className="mx-auto mb-2 text-slate-300" />
         <div className="font-semibold text-slate-700 mb-1">Akaunti haipo</div>
-        <p className="text-sm mb-4">ID ya akaunti "{id}" haikupatikana.</p>
-        <Link to="/church" className="btn-primary inline-flex items-center gap-1">
+        <p className="text-sm mb-4">
+          ID ya akaunti "{id}" haikupatikana.
+        </p>
+        <Link
+          to="/church"
+          className="btn-primary inline-flex items-center gap-1"
+        >
           <FiArrowLeft size={14} /> Rudi kwenye Akaunti
         </Link>
       </div>
@@ -217,15 +296,19 @@ export default function AccountDetail() {
   // ============================================================
   return (
     <div className="space-y-4">
-      {/* BREADCRUMB + HEADER */}
+      {/* BREADCRUMB */}
       <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Link to="/church" className="inline-flex items-center gap-1 hover:text-brand-600">
+        <Link
+          to="/church"
+          className="inline-flex items-center gap-1 hover:text-brand-600"
+        >
           <FiArrowLeft size={14} /> Akaunti 21
         </Link>
         <span className="text-slate-300">/</span>
         <span className="text-slate-700 font-medium">{department.name}</span>
       </div>
 
+      {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
@@ -234,7 +317,7 @@ export default function AccountDetail() {
           <div>
             <h1 className="page-title mb-0">{department.name}</h1>
             <p className="text-sm text-slate-500">
-              {department.description} · {activeChurchName} · {m}
+              {department.description} - {activeChurchName} - {m}
             </p>
           </div>
         </div>
@@ -247,7 +330,10 @@ export default function AccountDetail() {
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </div>
@@ -258,9 +344,13 @@ export default function AccountDetail() {
         <div className="flex items-start gap-2 bg-amber-50 text-amber-800 text-sm px-3 py-2 rounded-lg border border-amber-200">
           <FiInfo size={16} className="mt-0.5 shrink-0" />
           <div>
-            <div className="font-semibold">Baadhi ya data haikupatikana:</div>
+            <div className="font-semibold">
+              Baadhi ya data haikupatikana:
+            </div>
             <ul className="list-disc list-inside mt-1 text-xs">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
             </ul>
           </div>
         </div>
@@ -292,7 +382,7 @@ export default function AccountDetail() {
             </h2>
           </div>
           <span className="text-xs text-slate-500">
-            {expList.length} rekodi · {money(computed.spent)}
+            {expList.length} rekodi - {money(computed.spent)}
           </span>
         </div>
 
@@ -306,19 +396,35 @@ export default function AccountDetail() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left">
                 <tr>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Tarehe</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Sababu</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Vocha</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-right">Kiasi</th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Tarehe
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Sababu
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Vocha
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-right">
+                    Kiasi
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {expList.map((x) => (
                   <tr key={x.id} className="hover:bg-brand-50/50">
-                    <td className="p-3 text-slate-600 whitespace-nowrap">{x.date}</td>
-                    <td className="p-3 text-slate-700">{x.reason || "—"}</td>
-                    <td className="p-3 text-slate-500 font-mono text-xs">{x.voucher_no || "—"}</td>
-                    <td className="p-3 text-right font-semibold text-red-700">{money(x.amount)}</td>
+                    <td className="p-3 text-slate-600 whitespace-nowrap">
+                      {x.date}
+                    </td>
+                    <td className="p-3 text-slate-700">
+                      {x.reason || "Hakuna"}
+                    </td>
+                    <td className="p-3 text-slate-500 font-mono text-xs">
+                      {x.voucher_no || "Hakuna"}
+                    </td>
+                    <td className="p-3 text-right font-semibold text-red-700">
+                      {money(toNumber(x.amount))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -327,7 +433,7 @@ export default function AccountDetail() {
         )}
       </div>
 
-      {/* INFO — kama ni auto sadaka */}
+      {/* INFO - kama ni auto sadaka */}
       {department.is_auto_sadaka && (
         <div className="flex items-start gap-2 bg-emerald-50 text-emerald-800 text-sm px-3 py-2 rounded-lg border border-emerald-200">
           <FiInfo size={16} className="mt-0.5 shrink-0" />

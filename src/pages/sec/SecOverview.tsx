@@ -17,20 +17,42 @@ type Church = {
   code: string;
 };
 
+type SpecialOffering = {
+  id?: string;
+  name: string;
+  bucket: "SEC" | "LOCAL";
+  amount: string | number;
+};
+
 type Entry = {
   id: string;
   church: string;
   month: string;
   date: string;
   tithe: string | number;
-  sadaka_total: string | number;
+  sadaka_58_sec: string | number;
   camps_sec: string | number;
-  special_offerings?: { id: string; name: string; amount: string | number }[];
+  sadaka_42_local: string | number;
+  majengo_local: string | number;
+  camps_local: string | number;
+  special_offerings?: SpecialOffering[];
+  jumla_amana?: string | number;
+  jumla_kanisa?: string | number;
+  jumla_yote?: string | number;
 };
 
 // ============================================================
-// SAFE FETCH
+// HELPERS
 // ============================================================
+function toNumber(value: string | number | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const parsed = Number(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
 async function safeGet<T>(url: string, config?: any): Promise<T[]> {
   try {
     const { data } = await api.get(url, config);
@@ -47,30 +69,66 @@ async function safeGet<T>(url: string, config?: any): Promise<T[]> {
 }
 
 // ============================================================
-// BREAKDOWN
+// A: SEC (AMANA) BREAKDOWN
 // ============================================================
 function secBreakdown(entries: Entry[]) {
   let tithe = 0;
-  let sadakaSEC = 0;
+  let sadaka58 = 0;
   let camps = 0;
   let specials = 0;
 
   for (const e of entries) {
-    tithe += Number(e.tithe);
-    sadakaSEC += Number(e.sadaka_total) * 0.5;
-    camps += Number(e.camps_sec);
-    specials += (e.special_offerings || []).reduce(
-      (s, x) => s + Number(x.amount),
-      0
-    );
+    tithe += toNumber(e.tithe);
+    sadaka58 += toNumber(e.sadaka_58_sec);
+    camps += toNumber(e.camps_sec);
+
+    // SEC specials tu (bucket === "SEC")
+    specials += (e.special_offerings || [])
+      .filter((s) => s.bucket === "SEC")
+      .reduce((s, x) => s + toNumber(x.amount), 0);
   }
 
   return {
     tithe,
-    sadakaSEC,
+    sadaka58,
     camps,
     specials,
-    total: tithe + sadakaSEC + camps + specials,
+    total: tithe + sadaka58 + camps + specials,
+  };
+}
+
+// ============================================================
+// B: KANISA (LOCAL) BREAKDOWN
+// ============================================================
+function kanisaBreakdown(entries: Entry[]) {
+  let sadaka42 = 0;
+  let majengo = 0;
+  let camps = 0;
+  let specials = 0;
+  let depts = 0;
+
+  for (const e of entries) {
+    sadaka42 += toNumber(e.sadaka_42_local);
+    majengo += toNumber(e.majengo_local);
+    camps += toNumber(e.camps_local);
+
+    specials += (e.special_offerings || [])
+      .filter((s) => s.bucket === "LOCAL")
+      .reduce((s, x) => s + toNumber(x.amount), 0);
+
+    depts += (e as any).dept_incomes?.reduce(
+      (s: number, x: any) => s + toNumber(x.amount),
+      0
+    ) || 0;
+  }
+
+  return {
+    sadaka42,
+    majengo,
+    camps,
+    specials,
+    depts,
+    total: sadaka42 + majengo + camps + specials + depts,
   };
 }
 
@@ -151,19 +209,29 @@ export default function SecOverview() {
     [churches, activeChurchId]
   );
 
-  const b = useMemo(
-    () => secBreakdown(entries.filter((e) => e.month === month)),
+  const monthEntries = useMemo(
+    () => entries.filter((e) => e.month === month),
     [entries, month]
   );
 
-  const prev = useMemo(
-    () => secBreakdown(entries.filter((e) => e.month === prevMonth)),
+  const prevMonthEntries = useMemo(
+    () => entries.filter((e) => e.month === prevMonth),
     [entries, prevMonth]
   );
 
+  // A: SEC / Amana
+  const b = useMemo(() => secBreakdown(monthEntries), [monthEntries]);
+  const prev = useMemo(() => secBreakdown(prevMonthEntries), [prevMonthEntries]);
+
+  // B: Kanisa (Local)
+  const k = useMemo(() => kanisaBreakdown(monthEntries), [monthEntries]);
+
+  // C: Jumla Kuu
+  const jumlaYote = b.total + k.total;
+
   const diff = b.total - prev.total;
   const pct = prev.total > 0 ? (diff / prev.total) * 100 : 0;
-  const sabbaths = entries.filter((e) => e.month === month).length;
+  const sabbaths = monthEntries.length;
 
   // ============================================================
   // LOADING
@@ -229,27 +297,59 @@ export default function SecOverview() {
         </div>
       )}
 
-      {/* STAT CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatItem icon={<FiDollarSign size={18} />} label="Zaka" value={money(b.tithe)} />
-        <StatItem icon={<FiTrendingUp size={18} />} label="Sadaka 50%" value={money(b.sadakaSEC)} />
-        <StatItem icon={<FaCampground size={18} />} label="Makambi" value={money(b.camps)} />
-        <StatItem icon={<FiGift size={18} />} label="Sadaka Maalum" value={money(b.specials)} />
+      {/* ============================================================
+          A: PESA YA AMANA (JIMBO) — SEC
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-brand-800 uppercase mb-2">
+          A: Pesa ya Amana (Jimbo)
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatItem icon={<FiDollarSign size={18} />} label="Zaka" value={money(b.tithe)} />
+          <StatItem icon={<FiTrendingUp size={18} />} label="58% Sadaka" value={money(b.sadaka58)} />
+          <StatItem icon={<FaCampground size={18} />} label="Makambi (SEC)" value={money(b.camps)} />
+          <StatItem icon={<FiGift size={18} />} label="Sadaka Nyinginezo" value={money(b.specials)} />
+        </div>
+      </div>
+
+      {/* ============================================================
+          B: PESA YA KANISA (LOCAL)
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-emerald-800 uppercase mb-2">
+          B: Pesa ya Kanisa
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatItem icon={<FiTrendingUp size={18} />} label="42% Sadaka" value={money(k.sadaka42)} />
+          <StatItem icon={<FiGift size={18} />} label="Majengo" value={money(k.majengo)} />
+          <StatItem icon={<FaCampground size={18} />} label="Makambi (Local)" value={money(k.camps)} />
+          <StatItem icon={<FiGift size={18} />} label="Sadaka Maalum" value={money(k.specials)} />
+        </div>
       </div>
 
       {/* GRAND TOTAL + COMPARISON */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="md:col-span-2 bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl shadow-sm p-5">
-          <div className="text-sm opacity-90">Jumla Kuu ya Amana</div>
-          <div className="text-3xl font-bold mt-1">{money(b.total)}</div>
+          <div className="text-sm opacity-90">Jumla Kuu (A + B)</div>
+          <div className="text-3xl font-bold mt-1">{money(jumlaYote)}</div>
           <div className="text-xs opacity-80 mt-1">
             Sabato zilizoingizwa: {sabbaths} · Mwezi: {month}
+          </div>
+          <div className="grid grid-cols-2 gap-3 mt-3 text-xs">
+            <div className="bg-white/10 rounded-lg p-2">
+              <div className="opacity-80">A: Amana (SEC)</div>
+              <div className="font-bold text-base">{money(b.total)}</div>
+            </div>
+            <div className="bg-white/10 rounded-lg p-2">
+              <div className="opacity-80">B: Kanisa (Local)</div>
+              <div className="font-bold text-base">{money(k.total)}</div>
+            </div>
           </div>
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col justify-between">
           <div>
-            <div className="text-xs text-slate-500">Mwezi uliopita</div>
+            <div className="text-xs text-slate-500">Mwezi uliopita (Amana)</div>
             <div className="text-sm font-semibold text-slate-800 mt-1">{prevMonth}</div>
             <div className="text-lg font-bold text-slate-800 mt-1">{money(prev.total)}</div>
           </div>
@@ -268,13 +368,27 @@ export default function SecOverview() {
         </div>
       </div>
 
-      {/* BREAKDOWN BARS */}
+      {/* BREAKDOWN BARS — A: AMANA */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
-        <h2 className="font-semibold text-slate-800 text-sm">Mgawanyo wa Amana</h2>
+        <h2 className="font-semibold text-slate-800 text-sm">
+          Mgawanyo wa Amana (A)
+        </h2>
         <BreakdownBar label="Zaka" value={b.tithe} total={b.total} color="bg-brand-600" />
-        <BreakdownBar label="Sadaka 50%" value={b.sadakaSEC} total={b.total} color="bg-brand-400" />
-        <BreakdownBar label="Makambi" value={b.camps} total={b.total} color="bg-emerald-500" />
-        <BreakdownBar label="Sadaka Maalum" value={b.specials} total={b.total} color="bg-amber-500" />
+        <BreakdownBar label="58% Sadaka" value={b.sadaka58} total={b.total} color="bg-brand-400" />
+        <BreakdownBar label="Makambi (SEC)" value={b.camps} total={b.total} color="bg-emerald-500" />
+        <BreakdownBar label="Sadaka Nyinginezo" value={b.specials} total={b.total} color="bg-amber-500" />
+      </div>
+
+      {/* BREAKDOWN BARS — B: KANISA */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h2 className="font-semibold text-slate-800 text-sm">
+          Mgawanyo wa Kanisa (B)
+        </h2>
+        <BreakdownBar label="42% Sadaka" value={k.sadaka42} total={k.total} color="bg-emerald-600" />
+        <BreakdownBar label="Majengo" value={k.majengo} total={k.total} color="bg-emerald-400" />
+        <BreakdownBar label="Makambi (Local)" value={k.camps} total={k.total} color="bg-teal-500" />
+        <BreakdownBar label="Sadaka Maalum" value={k.specials} total={k.total} color="bg-amber-500" />
+        <BreakdownBar label="Mapato ya Idara" value={k.depts} total={k.total} color="bg-slate-500" />
       </div>
     </div>
   );
@@ -283,7 +397,13 @@ export default function SecOverview() {
 // ============================================================
 // SUB-COMPONENTS
 // ============================================================
-function StatItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function StatItem({
+  icon, label, value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm hover:shadow-md transition-shadow">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
@@ -309,11 +429,15 @@ function BreakdownBar({
       <div className="flex justify-between text-xs text-slate-600 mb-1">
         <span className="font-medium">{label}</span>
         <span>
-          {money(value)} <span className="text-slate-400">({pct.toFixed(1)}%)</span>
+          {money(value)}{" "}
+          <span className="text-slate-400">({pct.toFixed(1)}%)</span>
         </span>
       </div>
       <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-        <div className={`h-2 ${color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+        <div
+          className={`h-2 ${color} rounded-full transition-all`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );

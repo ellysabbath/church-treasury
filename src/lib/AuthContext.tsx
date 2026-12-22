@@ -1,3 +1,6 @@
+// ============================================================
+// src/lib/AuthContext.tsx
+// ============================================================
 import {
   createContext,
   useContext,
@@ -6,8 +9,20 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { authApi, type BackendUser } from "./aut";
+import { authApi, type BackendUser } from "../lib/aut";
 
+// ============================================================
+// ROLE TYPE
+// ============================================================
+export type Role =
+  | "MCHUNGAJI"
+  | "MZEE_KIONGOZI"
+  | "MHAZINI"
+  | "MKUU_WA_UWAKILI";
+
+// ============================================================
+// CONTEXT TYPE
+// ============================================================
 type AuthContextType = {
   user: BackendUser | null;
   loading: boolean;
@@ -15,27 +30,28 @@ type AuthContextType = {
   login: (u: string, p: string) => Promise<BackendUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  hasRole: (roles: BackendUser["role"][]) => boolean;
+  hasRole: (roles: Role[]) => boolean;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+// ============================================================
+// PROVIDER
+// ============================================================
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Anza na user kutoka localStorage (synchronous) — sio null
-  const [user, setUser] = useState<BackendUser | null>(() => authApi.currentUser());
-  const [loading, setLoading] = useState(false); // ← false kwa default
+  const [user, setUser] = useState<BackendUser | null>(() =>
+    authApi.currentUser()
+  );
+  const [loading, setLoading] = useState(false);
   const nav = useNavigate();
 
   useEffect(() => {
-    // Kama tayari tuna token + user, tunathibitisha kwa backend
     const token = authApi.isAuthenticated();
     if (!token) {
-      // Hakuna token — hakuna kitu cha kuangalia
       setLoading(false);
       return;
     }
 
-    // Kama tuna token lakini user haipo, tunachukua kutoka backend
     if (!user) {
       setLoading(true);
       authApi
@@ -46,11 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .finally(() => setLoading(false));
     }
-  }, []); // eslint-disable-line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const login = async (username: string, password: string) => {
     const u = await authApi.login(username, password);
-    setUser(u); // ← update state mara moja
+    setUser(u);
     return u;
   };
 
@@ -65,8 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u);
   };
 
-  const hasRole = (roles: BackendUser["role"][]) =>
-    !!user && roles.includes(user.role);
+  const hasRole = (roles: Role[]) =>
+    !!user && roles.includes(user.role as Role);
 
   return (
     <AuthContext.Provider
@@ -85,6 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// ============================================================
+// HOOK
+// ============================================================
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");

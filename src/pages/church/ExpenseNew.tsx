@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   FiArrowLeft, FiSave, FiLoader, FiAlertCircle,
-  FiTrendingDown, FiInfo, FiUpload, FiX, FiFileText,
-  FiImage, FiCreditCard, FiPaperclip, FiCheckCircle, FiEye,
+  FiTrendingDown, FiInfo, FiUpload, FiX, FiFileText, FiCreditCard, FiPaperclip, FiEye,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
 import Field from "../../components/Field";
-import { money, todayISO } from "../../lib/format";
+import {todayISO } from "../../lib/format";
 
 type Department = { id: string; name: string; is_auto_sadaka: boolean };
 type Church = { id: string; name: string; code: string };

@@ -1,14 +1,22 @@
-import { Routes, Route } from "react-router-dom";
+// ============================================================
+// src/App.tsx
+// ============================================================
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import type { ReactNode } from "react";
 
 // ===== LAYOUT =====
 import Layout from "./components/Layout";
+
+// ===== AUTH =====
+import { useAuth } from "./lib/AuthContext";
+import type { Role } from "./lib/AuthContext";
 
 // ===== LIB INIT =====
 import { ensureChurches } from "./lib/churches";
 import { autoBackupWeekly } from "./lib/backup";
 
-// ===== PUBLIC (bila Layout) =====
+// ===== PUBLIC =====
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -34,6 +42,7 @@ import SabbathEntries from "./pages/entries/SabbathEntries";
 import EntryNew from "./pages/entries/EntryNew";
 import EntryDetail from "./pages/entries/EntryDetail";
 import EntryHistory from "./pages/entries/EntryHistory";
+import EntryReport from "./pages/entries/EntryReport";
 
 // ===== SEC =====
 import SecOverview from "./pages/sec/SecOverview";
@@ -77,22 +86,72 @@ import Permissions from "./pages/users/Permissions";
 import AuditLog from "./pages/security/AuditLog";
 import Backup from "./pages/security/Backup";
 
+// ============================================================
+// ROLE CONSTANTS
+// ============================================================
+const ALL_ROLES: Role[] = [
+  "MCHUNGAJI",
+  "MZEE_KIONGOZI",
+  "MHAZINI",
+  "MKUU_WA_UWAKILI",
+];
+
+const PASTOR: Role[] = ["MCHUNGAJI"];
+const PASTOR_ELDER_TREASURER: Role[] = [
+  "MCHUNGAJI",
+  "MZEE_KIONGOZI",
+  "MHAZINI",
+];
+const PASTOR_LEGAL: Role[] = ["MCHUNGAJI", "MKUU_WA_UWAKILI"];
+
+// ============================================================
+// PROTECTED ROUTE
+// ============================================================
+function ProtectedRoute({
+  roles,
+  children,
+}: {
+  roles?: Role[];
+  children: ReactNode;
+}) {
+  const { loading, isAuthenticated, hasRole } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-slate-500">
+        Inapakia...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (roles && roles.length > 0 && !hasRole(roles)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// ============================================================
+// APP
+// ============================================================
 export default function App() {
   useEffect(() => {
-    // Initialize seed data (kama bado)
     try {
       ensureChurches();
       autoBackupWeekly();
-    } catch (err) {
-      console.warn("Init warning:", err);
+    } catch (error: unknown) {
+      console.warn("Init warning:", error);
     }
   }, []);
 
   return (
     <Routes>
-      {/* ============================================================ */}
-      {/* PUBLIC PAGES — BILA SIDEBAR, BILA AUTH                       */}
-      {/* ============================================================ */}
+      {/* PUBLIC PAGES */}
       <Route path="/" element={<Landing />} />
       <Route path="/landing" element={<Landing />} />
       <Route path="/login" element={<Login />} />
@@ -101,70 +160,355 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/new-password" element={<NewPassword />} />
 
-      {/* ============================================================ */}
-      {/* APP PAGES — NA SIDEBAR, BILA AUTH                            */}
-      {/* Layout ina <Outlet /> ndani — pages zinaingia hapo          */}
-      {/* ============================================================ */}
+      {/* APP PAGES with Layout + auth + role protection */}
       <Route element={<Layout />}>
-        {/* Overview */}
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/mtaa" element={<MtaaDashboard />} />
-        <Route path="/churches" element={<Churches />} />
-        <Route path="/departments" element={<DepartmentManagement />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/search" element={<Search />} />
+        {/* OVERVIEW */}
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/mtaa"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <MtaaDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/churches"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Churches />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/departments"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <DepartmentManagement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Search />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Entries */}
-        <Route path="/entries" element={<SabbathEntries />} />
-        <Route path="/entries/new" element={<EntryNew />} />
-        <Route path="/entries/history" element={<EntryHistory />} />
-        <Route path="/entries/:id" element={<EntryDetail />} />
+        {/* ENTRIES */}
+        <Route
+          path="/entries"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <SabbathEntries />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/entries/new"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <EntryNew />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/entries/history"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <EntryHistory />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/entries/:id"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <EntryDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/entries/:id/report"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <EntryReport />
+            </ProtectedRoute>
+          }
+        />
 
         {/* SEC */}
-        <Route path="/sec" element={<SecOverview />} />
-        <Route path="/sec/submissions" element={<SecSubmissions />} />
-        <Route path="/sec/special" element={<SecSpecialOfferings />} />
+        <Route
+          path="/sec"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <SecOverview />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/sec/submissions"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <SecSubmissions />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/sec/special"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <SecSpecialOfferings />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Church accounts */}
-        <Route path="/church" element={<AccountsOverview />} />
-        <Route path="/church/expenses" element={<Expenses />} />
-        <Route path="/church/expenses/new" element={<ExpenseNew />} />
-        <Route path="/church/bankcash" element={<BankCash />} />
-        <Route path="/church/:id" element={<AccountDetail />} />
+        {/* CHURCH ACCOUNTS */}
+        <Route
+          path="/church"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <AccountsOverview />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/church/expenses"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Expenses />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/church/expenses/new"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <ExpenseNew />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/church/bankcash"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BankCash />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/church/:id"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <AccountDetail />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Statements */}
-        <Route path="/statement" element={<FinancialStatement />} />
-        <Route path="/statement/compare" element={<Comparisons />} />
-        <Route path="/statement/print" element={<PrintStatement />} />
+        {/* STATEMENTS */}
+        <Route
+          path="/statement"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <FinancialStatement />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/statement/compare"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Comparisons />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/statement/print"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <PrintStatement />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Reports */}
-        <Route path="/reports/sec" element={<SecMonthlyReport />} />
-        <Route path="/reports/reminders" element={<Reminders />} />
-        <Route path="/reports/archive" element={<ReportsArchive />} />
-        <Route path="/reports/departments" element={<DepartmentReports />} />
+        {/* REPORTS */}
+        <Route
+          path="/reports/sec"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <SecMonthlyReport />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reports/reminders"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Reminders />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reports/archive"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <ReportsArchive />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reports/departments"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <DepartmentReports />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Requisitions */}
-        <Route path="/requisitions" element={<RequisitionList />} />
-        <Route path="/requisitions/new" element={<RequisitionNew />} />
-        <Route path="/requisitions/:id" element={<RequisitionDetail />} />
-        <Route path="/requisitions/:id/attachments" element={<RequisitionAttachments />} />
+        {/* REQUISITIONS */}
+        <Route
+          path="/requisitions"
+          element={
+            <ProtectedRoute roles={PASTOR_ELDER_TREASURER}>
+              <RequisitionList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requisitions/new"
+          element={
+            <ProtectedRoute roles={PASTOR_ELDER_TREASURER}>
+              <RequisitionNew />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requisitions/:id"
+          element={
+            <ProtectedRoute roles={PASTOR_ELDER_TREASURER}>
+              <RequisitionDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/requisitions/:id/attachments"
+          element={
+            <ProtectedRoute roles={PASTOR_ELDER_TREASURER}>
+              <RequisitionAttachments />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Budget */}
-        <Route path="/budget" element={<BudgetList />} />
-        <Route path="/budget/new" element={<BudgetNew />} />
-        <Route path="/budget/split" element={<BudgetMonthlySplit />} />
-        <Route path="/budget/tracking" element={<BudgetTracking />} />
-        <Route path="/budget/transfers" element={<BudgetTransfers />} />
+        {/* BUDGET */}
+        <Route
+          path="/budget"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BudgetList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/budget/new"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BudgetNew />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/budget/split"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BudgetMonthlySplit />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/budget/tracking"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BudgetTracking />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/budget/transfers"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <BudgetTransfers />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Users & security */}
-        <Route path="/users" element={<Users />} />
-        <Route path="/users/permissions" element={<Permissions />} />
-        <Route path="/security/audit" element={<AuditLog />} />
-        <Route path="/security/backup" element={<Backup />} />
+        {/* USERS & SECURITY */}
+        <Route
+          path="/users"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <Users />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/users/permissions"
+          element={
+            <ProtectedRoute roles={PASTOR_LEGAL}>
+              <Permissions />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security/audit"
+          element={
+            <ProtectedRoute roles={PASTOR_LEGAL}>
+              <AuditLog />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security/backup"
+          element={
+            <ProtectedRoute roles={PASTOR_LEGAL}>
+              <Backup />
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Settings & system */}
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/about" element={<About />} />
+        {/* SETTINGS & SYSTEM */}
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute roles={PASTOR}>
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/about"
+          element={
+            <ProtectedRoute roles={ALL_ROLES}>
+              <About />
+            </ProtectedRoute>
+          }
+        />
 
         {/* 404 inside Layout */}
         <Route path="*" element={<NotFound />} />

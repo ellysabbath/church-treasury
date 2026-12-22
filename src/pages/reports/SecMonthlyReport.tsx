@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   FiPieChart, FiCalendar, FiPrinter, FiCheckCircle, FiAlertCircle, FiClock,
   FiDollarSign, FiGift, FiTrendingUp, FiRefreshCw, FiLoader, FiInfo,
+  FiBriefcase,
 } from "react-icons/fi";
 import { FaCampground } from "react-icons/fa6";
 import { api } from "../../lib/api";
@@ -17,15 +18,60 @@ type Church = {
   address: string;
 };
 
+type SpecialOffering = {
+  id?: string;
+  name: string;
+  bucket: "SEC" | "LOCAL";
+  amount: string | number;
+};
+
+type DeptIncome = {
+  department: string;
+  department_name?: string;
+  amount: string | number;
+};
+
 type Entry = {
   id: string;
   church: string;
   month: string;
   date: string;
+  sabbath_number: number;
+
+  // A: Amana (SEC)
   tithe: string | number;
-  sadaka_total: string | number;
+  sadaka_58_sec: string | number;
   camps_sec: string | number;
-  special_offerings?: { id: string; name: string; amount: string | number }[];
+
+  // B: Kanisa (Local)
+  sadaka_42_local: string | number;
+  majengo_local: string | number;
+  camps_local: string | number;
+
+  // Salio / Benki
+  salio_pungufu_zidio?: string | number;
+  bank_name?: string;
+  deposited?: boolean;
+
+  // Meta
+  receipt_no?: string;
+  area?: string;
+  report_date?: string | null;
+
+  // Sahihi
+  mhazini_name?: string;
+  mzee_kanisa_name?: string;
+  mchungaji_mtaa_name?: string;
+
+  // Relational
+  special_offerings?: SpecialOffering[];
+  dept_incomes?: DeptIncome[];
+
+  // Computed (kutoka backend)
+  sadaka_nyinginezo_sec?: string | number;
+  jumla_amana?: string | number;
+  jumla_kanisa?: string | number;
+  jumla_yote?: string | number;
 };
 
 type Report = {
@@ -42,8 +88,17 @@ type Report = {
 };
 
 // ============================================================
-// SAFE FETCH
+// HELPERS
 // ============================================================
+function toNumber(value: string | number | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const parsed = Number(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
 async function safeGet<T>(url: string, config?: any): Promise<T[]> {
   try {
     const { data } = await api.get(url, config);
@@ -60,30 +115,65 @@ async function safeGet<T>(url: string, config?: any): Promise<T[]> {
 }
 
 // ============================================================
-// BREAKDOWN
+// A: SEC (AMANA) BREAKDOWN
 // ============================================================
 function secBreakdown(entries: Entry[]) {
   let tithe = 0;
-  let sadakaSEC = 0;
+  let sadaka58 = 0;
   let camps = 0;
   let specials = 0;
 
   for (const e of entries) {
-    tithe += Number(e.tithe);
-    sadakaSEC += Number(e.sadaka_total) * 0.5;
-    camps += Number(e.camps_sec);
-    specials += (e.special_offerings || []).reduce(
-      (s, x) => s + Number(x.amount),
+    tithe += toNumber(e.tithe);
+    sadaka58 += toNumber(e.sadaka_58_sec);
+    camps += toNumber(e.camps_sec);
+
+    specials += (e.special_offerings || [])
+      .filter((s) => s.bucket === "SEC")
+      .reduce((sum, x) => sum + toNumber(x.amount), 0);
+  }
+
+  return {
+    tithe,
+    sadaka58,
+    camps,
+    specials,
+    total: tithe + sadaka58 + camps + specials,
+  };
+}
+
+// ============================================================
+// B: KANISA (LOCAL) BREAKDOWN
+// ============================================================
+function kanisaBreakdown(entries: Entry[]) {
+  let sadaka42 = 0;
+  let majengo = 0;
+  let camps = 0;
+  let specials = 0;
+  let depts = 0;
+
+  for (const e of entries) {
+    sadaka42 += toNumber(e.sadaka_42_local);
+    majengo += toNumber(e.majengo_local);
+    camps += toNumber(e.camps_local);
+
+    specials += (e.special_offerings || [])
+      .filter((s) => s.bucket === "LOCAL")
+      .reduce((sum, x) => sum + toNumber(x.amount), 0);
+
+    depts += (e.dept_incomes || []).reduce(
+      (sum, d) => sum + toNumber(d.amount),
       0
     );
   }
 
   return {
-    tithe,
-    sadakaSEC,
+    sadaka42,
+    majengo,
     camps,
     specials,
-    total: tithe + sadakaSEC + camps + specials,
+    depts,
+    total: sadaka42 + majengo + camps + specials + depts,
   };
 }
 
@@ -169,10 +259,19 @@ export default function SecMonthlyReport() {
     [churches, activeChurchId]
   );
 
-  const b = useMemo(
-    () => secBreakdown(entries.filter((e) => e.month === m)),
+  const monthEntries = useMemo(
+    () => entries.filter((e) => e.month === m),
     [entries, m]
   );
+
+  // A: SEC
+  const b = useMemo(() => secBreakdown(monthEntries), [monthEntries]);
+
+  // B: Kanisa
+  const k = useMemo(() => kanisaBreakdown(monthEntries), [monthEntries]);
+
+  // C: Jumla Kuu
+  const jumlaYote = b.total + k.total;
 
   const monthReport = useMemo(
     () => reports.find((r) => r.type === "SEC_AMANA" && r.month === m),
@@ -180,7 +279,13 @@ export default function SecMonthlyReport() {
   );
 
   const submitted = monthReport?.submitted ?? false;
-  const sabbaths = entries.filter((e) => e.month === m).length;
+  const sabbaths = monthEntries.length;
+
+  // Sahihi — chukua ya mwisho (entry ya mwisho ya mwezi)
+  const lastEntry = useMemo(() => {
+    if (monthEntries.length === 0) return null;
+    return [...monthEntries].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  }, [monthEntries]);
 
   // ============================================================
   // LOADING
@@ -204,7 +309,7 @@ export default function SecMonthlyReport() {
         <div className="flex items-center gap-2">
           <FiPieChart className="text-brand-600" size={22} />
           <div>
-            <h1 className="page-title mb-0">SEC Monthly Report</h1>
+            <h1 className="page-title mb-0">Taarifa ya Mhazini wa Kanisa</h1>
             <p className="text-xs text-slate-500">
               {activeChurch?.name || "Kanisa"}
             </p>
@@ -271,50 +376,188 @@ export default function SecMonthlyReport() {
         </div>
       </div>
 
-      {/* STAT CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatItem icon={<FiDollarSign size={18} />} label="Zaka" value={money(b.tithe)} />
-        <StatItem icon={<FiTrendingUp size={18} />} label="Sadaka 50%" value={money(b.sadakaSEC)} />
-        <StatItem icon={<FaCampground size={18} />} label="Makambi" value={money(b.camps)} />
-        <StatItem icon={<FiGift size={18} />} label="Sadaka Maalum" value={money(b.specials)} />
-      </div>
-
-      {/* GRAND TOTAL */}
-      <div className="bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl shadow-sm p-5">
-        <div className="text-sm opacity-90">Jumla Kuu ya Amana (SEC)</div>
-        <div className="text-3xl font-bold mt-1">{money(b.total)}</div>
-        <div className="text-xs opacity-80 mt-1">
-          Sabato: {sabbaths} · Mwezi: {m}
+      {/* ============================================================
+          A: PESA YA AMANA (JIMBO) — SEC
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-brand-800 uppercase mb-2">
+          A: Pesa ya Amana (Jimbo)
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatItem icon={<FiDollarSign size={18} />} label="Zaka" value={money(b.tithe)} />
+          <StatItem icon={<FiTrendingUp size={18} />} label="58% Sadaka" value={money(b.sadaka58)} />
+          <StatItem icon={<FaCampground size={18} />} label="Makambi (SEC)" value={money(b.camps)} />
+          <StatItem icon={<FiGift size={18} />} label="Sadaka Nyinginezo" value={money(b.specials)} />
         </div>
       </div>
 
-      {/* BREAKDOWN TABLE */}
+      {/* ============================================================
+          B: PESA YA KANISA (LOCAL)
+         ============================================================ */}
+      <div>
+        <h2 className="text-xs font-bold text-emerald-800 uppercase mb-2">
+          B: Pesa ya Kanisa
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatItem icon={<FiTrendingUp size={18} />} label="42% Sadaka" value={money(k.sadaka42)} />
+          <StatItem icon={<FiBriefcase size={18} />} label="Majengo" value={money(k.majengo)} />
+          <StatItem icon={<FaCampground size={18} />} label="Makambi (Local)" value={money(k.camps)} />
+          <StatItem icon={<FiGift size={18} />} label="Sadaka Maalum" value={money(k.specials)} />
+        </div>
+      </div>
+
+      {/* ============================================================
+          C: JUMLA KUU
+         ============================================================ */}
+      <div className="bg-gradient-to-r from-brand-600 to-brand-500 text-white rounded-xl shadow-sm p-5">
+        <div className="text-sm opacity-90">C: Jumla Kuu (A + B)</div>
+        <div className="text-3xl font-bold mt-1">{money(jumlaYote)}</div>
+        <div className="text-xs opacity-80 mt-1">
+          Sabato: {sabbaths} · Mwezi: {m}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mt-4 text-xs">
+          <div className="bg-white/10 rounded-lg p-2">
+            <div className="opacity-80">A: Amana (SEC)</div>
+            <div className="font-bold text-base">{money(b.total)}</div>
+          </div>
+          <div className="bg-white/10 rounded-lg p-2">
+            <div className="opacity-80">B: Kanisa (Local)</div>
+            <div className="font-bold text-base">{money(k.total)}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================
+          BREAKDOWN TABLE — A
+         ============================================================ */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="px-4 py-2 bg-brand-50 border-b border-brand-100">
+          <h3 className="text-sm font-semibold text-brand-800">
+            A: Pesa ya Amana (Jimbo)
+          </h3>
+        </div>
         <table className="w-full text-sm">
           <tbody className="divide-y divide-slate-100">
-            <Row label="Zaka (100% inaenda SEC)" value={money(b.tithe)} />
-            <Row label="Sadaka 50% (sehemu ya SEC)" value={money(b.sadakaSEC)} />
+            <Row label="Zaka (100% SEC)" value={money(b.tithe)} />
+            <Row label="58% Sadaka (SEC)" value={money(b.sadaka58)} />
             <Row label="Makambi ya SEC" value={money(b.camps)} />
-            <Row label="Sadaka Maalum" value={money(b.specials)} />
+            <Row label="Sadaka Nyinginezo (SEC)" value={money(b.specials)} />
             <tr className="bg-brand-50">
-              <td className="p-3 font-bold text-brand-900">JUMLA KUU</td>
-              <td className="p-3 text-right font-bold text-brand-900">{money(b.total)}</td>
+              <td className="p-3 font-bold text-brand-900">JUMLA (Amana)</td>
+              <td className="p-3 text-right font-bold text-brand-900">
+                {money(b.total)}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      {/* SIGNATURES — print only */}
+      {/* ============================================================
+          BREAKDOWN TABLE — B
+         ============================================================ */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-100">
+          <h3 className="text-sm font-semibold text-emerald-800">
+            B: Pesa ya Kanisa (Local)
+          </h3>
+        </div>
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-slate-100">
+            <Row label="42% Sadaka (Kanisa)" value={money(k.sadaka42)} />
+            <Row label="Majengo" value={money(k.majengo)} />
+            <Row label="Makambi (Local)" value={money(k.camps)} />
+            <Row label="Sadaka Maalum" value={money(k.specials)} />
+            <Row label="Mapato ya Idara" value={money(k.depts)} />
+            <tr className="bg-emerald-50">
+              <td className="p-3 font-bold text-emerald-900">JUMLA (Kanisa)</td>
+              <td className="p-3 text-right font-bold text-emerald-900">
+                {money(k.total)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* ============================================================
+          SALIO / BENKI
+         ============================================================ */}
+      {monthEntries.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="px-4 py-2 bg-slate-50 border-b border-slate-100">
+            <h3 className="text-sm font-semibold text-slate-800">
+              Salio / Benki
+            </h3>
+          </div>
+          <table className="w-full text-sm">
+            <tbody className="divide-y divide-slate-100">
+              <Row
+                label="Salio Pungufu / Zidio"
+                value={money(
+                  monthEntries.reduce(
+                    (s, e) => s + toNumber(e.salio_pungufu_zidio),
+                    0
+                  )
+                )}
+              />
+              <Row
+                label="Benki iliyopokelewa"
+                value={
+                  Array.from(
+                    new Set(
+                      monthEntries
+                        .map((e) => e.bank_name)
+                        .filter((x) => x && x.trim())
+                    )
+                  ).join(", ") || "—"
+                }
+              />
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ============================================================
+          SAHIHI — print only
+         ============================================================ */}
       <div className="hidden print:block mt-10">
         <div className="text-center text-xs mb-6">
-          <div className="font-bold text-base">{activeChurch?.name || "Kanisa"}</div>
+          <div className="font-bold text-base">
+            {activeChurch?.name || "Kanisa"}
+          </div>
           <div>{activeChurch?.address || ""}</div>
-          <div>SEC Monthly Report · {m}</div>
+          <div>Taarifa ya Mhazini · {m}</div>
         </div>
+
         <div className="grid grid-cols-3 gap-6 text-xs text-center">
-          <div className="border-t pt-1">Mweka Hazina</div>
-          <div className="border-t pt-1">Mchungaji</div>
-          <div className="border-t pt-1">Katibu</div>
+          <div>
+            <div className="border-t pt-1 font-semibold">
+              Mhazini wa Kanisa
+            </div>
+            <div className="text-[11px] mt-1">
+              {lastEntry?.mhazini_name || "________________"}
+            </div>
+          </div>
+          <div>
+            <div className="border-t pt-1 font-semibold">
+              Mzee wa Kanisa
+            </div>
+            <div className="text-[11px] mt-1">
+              {lastEntry?.mzee_kanisa_name || "________________"}
+            </div>
+          </div>
+          <div>
+            <div className="border-t pt-1 font-semibold">
+              Mchungaji wa Mtaa
+            </div>
+            <div className="text-[11px] mt-1">
+              {lastEntry?.mchungaji_mtaa_name || "________________"}
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[10px] italic mt-6 text-slate-600">
+          NB: Taarifa hii iambatanishwe na payslip za Benki na risti ya Mchungaji.
         </div>
       </div>
     </div>
@@ -324,7 +567,13 @@ export default function SecMonthlyReport() {
 // ============================================================
 // SUB-COMPONENTS
 // ============================================================
-function StatItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function StatItem({
+  icon, label, value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-500">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiHome, FiTrendingUp, FiTrendingDown, FiDollarSign,
+  FiHome, FiTrendingUp, FiTrendingDown,
   FiGift, FiPlusCircle, FiFileText, FiBarChart2,
   FiArrowUp, FiArrowDown, FiMinus, FiCalendar,
   FiRefreshCw, FiLoader, FiInfo,
@@ -11,6 +11,7 @@ import { api } from "../lib/api";
 import StatCard from "../components/StatCard";
 import { SEC_BREAKDOWN, sadakaSplit, currentMonth } from "../lib/compute";
 import { money } from "../lib/format";
+import { FaCashRegister } from "react-icons/fa";
 
 // ============================================================
 // TYPES
@@ -377,7 +378,7 @@ export default function Dashboard() {
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-            <FiDollarSign size={14} /> Sabato Zilizoingizwa
+            <FaCashRegister size={14} /> Sabato Zilizoingizwa
           </div>
           <div className="text-xl font-bold mt-1 text-slate-800">{me.length}</div>
         </div>
@@ -386,7 +387,7 @@ export default function Dashboard() {
       {/* BREAKDOWN BARS */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
         <h2 className="font-semibold text-slate-800 text-sm">Mgawanyo wa Amana</h2>
-        <BreakdownBar label="Zaka" value={b.tithe} total={b.total} color="bg-brand-600" icon={<FiDollarSign size={12} />} />
+        <BreakdownBar label="Zaka" value={b.tithe} total={b.total} color="bg-brand-600" icon={<FaCashRegister size={12} />} />
         <BreakdownBar label="Sadaka 50%" value={b.sadakaSEC} total={b.total} color="bg-brand-400" icon={<FiTrendingUp size={12} />} />
         <BreakdownBar label="Makambi" value={b.camps} total={b.total} color="bg-emerald-500" icon={<FaCampground size={12} />} />
         <BreakdownBar label="Sadaka Maalum" value={b.specials} total={b.total} color="bg-amber-500" icon={<FiGift size={12} />} />

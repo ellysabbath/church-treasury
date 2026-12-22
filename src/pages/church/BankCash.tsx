@@ -1,10 +1,27 @@
+// ============================================================
+// src/pages/church/BankCash.tsx
+// ============================================================
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import type { ReactNode } from "react";
 import {
-  FiDollarSign, FiCreditCard, FiCalendar, FiRefreshCw,
-  FiLoader, FiAlertCircle, FiInfo, FiArrowLeft, FiInbox,
-  FiFileText, FiPaperclip, FiEye, FiX, FiImage,
-  FiAlertTriangle, FiCheckCircle, FiFilter,
+  FiDollarSign,
+  FiCreditCard,
+  FiCalendar,
+  FiRefreshCw,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiArrowLeft,
+  FiInbox,
+  FiFileText,
+  FiPaperclip,
+  FiEye,
+  FiX,
+  FiImage,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiFilter,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
 import StatCard from "../../components/StatCard";
@@ -45,18 +62,38 @@ type Expense = {
 
 type MissingFilter = "ALL" | "HAS_RECEIPT" | "NO_RECEIPT" | "NO_SLIP";
 
-async function safeGet<T>(url: string, config?: any): Promise<T[]> {
+// ============================================================
+// HELPERS
+// ============================================================
+function toNumber(value: string | number | null | undefined): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const parsed = Number(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+async function safeGet<T>(url: string, config?: { params?: Record<string, unknown> }): Promise<T[]> {
   try {
     const { data } = await api.get(url, config);
     if (Array.isArray(data)) return data as T[];
-    if (data?.results && Array.isArray(data.results)) return data.results as T[];
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "results" in data &&
+      Array.isArray((data as { results?: unknown }).results)
+    ) {
+      return (data as { results: T[] }).results;
+    }
     return [];
-  } catch (err: any) {
-    if ([401, 403, 404].includes(err?.response?.status)) {
-      console.warn(`[BankCash] ${url} → ${err.response.status} (ignored)`);
+  } catch (error: unknown) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status && [401, 403, 404].includes(status)) {
+      console.warn(`[BankCash] ${url} -> ${status} (ignored)`);
       return [];
     }
-    throw err;
+    throw error;
   }
 }
 
@@ -92,7 +129,7 @@ export default function BankCash() {
     setErr("");
     setWarnings([]);
 
-    const params: any = {};
+    const params: Record<string, string> = {};
     if (activeChurchId) params.church = activeChurchId;
     if (month) params.month = month;
 
@@ -161,7 +198,7 @@ export default function BankCash() {
     () =>
       filtered
         .filter((x) => x.payment_method === "CASH")
-        .reduce((s, x) => s + Number(x.amount), 0),
+        .reduce((s, x) => s + toNumber(x.amount), 0),
     [filtered]
   );
 
@@ -169,7 +206,7 @@ export default function BankCash() {
     () =>
       filtered
         .filter((x) => x.payment_method === "BANK")
-        .reduce((s, x) => s + Number(x.amount), 0),
+        .reduce((s, x) => s + toNumber(x.amount), 0),
     [filtered]
   );
 
@@ -180,7 +217,10 @@ export default function BankCash() {
   const noSlip = me.filter(
     (x) => x.payment_method === "BANK" && !x.deposit_slip_file
   );
-  const noReceiptAmount = noReceipt.reduce((s, x) => s + Number(x.amount), 0);
+  const noReceiptAmount = noReceipt.reduce(
+    (s, x) => s + toNumber(x.amount),
+    0
+  );
 
   const attachmentCount = (x: Expense) =>
     (x.receipt_file ? 1 : 0) +
@@ -225,7 +265,7 @@ export default function BankCash() {
           <div>
             <h1 className="page-title mb-0">Fedha Benki vs Mkononi</h1>
             <p className="text-sm text-slate-500">
-              {activeChurch?.name || "Kanisa"} · Mwezi: {month}
+              {activeChurch?.name || "Kanisa"} - Mwezi: {month}
             </p>
           </div>
         </div>
@@ -244,7 +284,10 @@ export default function BankCash() {
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </div>
@@ -257,7 +300,9 @@ export default function BankCash() {
           <div>
             <div className="font-semibold">Baadhi ya data haikupatikana:</div>
             <ul className="list-disc list-inside mt-1 text-xs">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
             </ul>
           </div>
         </div>
@@ -299,7 +344,7 @@ export default function BankCash() {
         </div>
       </div>
 
-      {/* ALERT — kama kuna zisizo na risiti */}
+      {/* ALERT - kama kuna zisizo na risiti */}
       {noReceipt.length > 0 && (
         <div className="flex items-start gap-2 bg-red-50 text-red-800 text-sm px-3 py-2 rounded-lg border border-red-200">
           <FiAlertTriangle size={16} className="mt-0.5 shrink-0" />
@@ -322,7 +367,9 @@ export default function BankCash() {
           <select
             className="input lg:max-w-[150px]"
             value={methodFilter}
-            onChange={(e) => setMethodFilter(e.target.value as any)}
+            onChange={(e) =>
+              setMethodFilter(e.target.value as "" | "BANK" | "CASH")
+            }
           >
             <option value="">Njia zote</option>
             <option value="BANK">Bank</option>
@@ -335,7 +382,9 @@ export default function BankCash() {
           <select
             className="input lg:max-w-[220px]"
             value={missingFilter}
-            onChange={(e) => setMissingFilter(e.target.value as MissingFilter)}
+            onChange={(e) =>
+              setMissingFilter(e.target.value as MissingFilter)
+            }
           >
             <option value="ALL">Zote</option>
             <option value="HAS_RECEIPT">Zilizo na Risiti</option>
@@ -354,9 +403,13 @@ export default function BankCash() {
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-3">
             <FiCreditCard className="text-amber-700" size={20} />
-            <h2 className="font-semibold text-amber-900">Fedha Mkononi (Cash)</h2>
+            <h2 className="font-semibold text-amber-900">
+              Fedha Mkononi (Cash)
+            </h2>
           </div>
-          <div className="text-3xl font-bold text-amber-900">{money(cash)}</div>
+          <div className="text-3xl font-bold text-amber-900">
+            {money(cash)}
+          </div>
           <div className="text-xs text-amber-700 mt-1">
             {filtered.filter((x) => x.payment_method === "CASH").length} rekodi
           </div>
@@ -378,7 +431,7 @@ export default function BankCash() {
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 bg-brand-50 flex items-center justify-between">
           <h2 className="font-semibold text-brand-800 text-sm">
-            Miamala ya Mwezi — {month}
+            Miamala ya Mwezi - {month}
           </h2>
           <span className="text-xs text-slate-500">
             {filtered.length} / {me.length} rekodi
@@ -397,12 +450,24 @@ export default function BankCash() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left">
                 <tr>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Tarehe</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Sababu</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Njia</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">Bank Ref</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-center">Viambatanisho</th>
-                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-right">Kiasi</th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Tarehe
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Sababu
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Njia
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase">
+                    Bank Ref
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-center">
+                    Viambatanisho
+                  </th>
+                  <th className="p-3 font-semibold text-slate-700 text-xs uppercase text-right">
+                    Kiasi
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -413,9 +478,11 @@ export default function BankCash() {
                     const count = attachmentCount(x);
                     return (
                       <tr key={x.id} className="hover:bg-brand-50/50">
-                        <td className="p-3 text-slate-600 whitespace-nowrap">{x.date}</td>
+                        <td className="p-3 text-slate-600 whitespace-nowrap">
+                          {x.date}
+                        </td>
                         <td className="p-3 text-slate-700 max-w-[220px] truncate">
-                          {x.reason || "—"}
+                          {x.reason || "Hakuna"}
                         </td>
                         <td className="p-3">
                           <span
@@ -442,7 +509,9 @@ export default function BankCash() {
                               )}
                             </div>
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs text-slate-400">
+                              Hakuna
+                            </span>
                           )}
                         </td>
                         <td className="p-3 text-center">
@@ -455,27 +524,46 @@ export default function BankCash() {
                                 ? "bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed"
                                 : "bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100"
                             }`}
-                            title={count === 0 ? "Hakuna viambatanisho" : "Angalia viambatanisho"}
+                            title={
+                              count === 0
+                                ? "Hakuna viambatanisho"
+                                : "Angalia viambatanisho"
+                            }
                           >
                             <FiPaperclip size={11} /> {count}
                           </button>
                           <div className="flex items-center justify-center gap-0.5 mt-1">
                             {x.receipt_file ? (
-                              <FiCheckCircle size={10} className="text-emerald-600" title="Risiti ipo" />
+                              <FiCheckCircle
+                                size={10}
+                                className="text-emerald-600"
+                                title="Risiti ipo"
+                              />
                             ) : (
-                              <FiAlertTriangle size={10} className="text-red-500" title="Hakuna risiti" />
+                              <FiAlertTriangle
+                                size={10}
+                                className="text-red-500"
+                                title="Hakuna risiti"
+                              />
                             )}
-                            {x.payment_method === "BANK" && (
-                              x.deposit_slip_file ? (
-                                <FiCheckCircle size={10} className="text-blue-600" title="Slip ipo" />
+                            {x.payment_method === "BANK" &&
+                              (x.deposit_slip_file ? (
+                                <FiCheckCircle
+                                  size={10}
+                                  className="text-blue-600"
+                                  title="Slip ipo"
+                                />
                               ) : (
-                                <FiAlertTriangle size={10} className="text-red-500" title="Hakuna slip" />
-                              )
-                            )}
+                                <FiAlertTriangle
+                                  size={10}
+                                  className="text-red-500"
+                                  title="Hakuna slip"
+                                />
+                              ))}
                           </div>
                         </td>
                         <td className="p-3 text-right font-semibold text-slate-800">
-                          {money(x.amount)}
+                          {money(toNumber(x.amount))}
                         </td>
                       </tr>
                     );
@@ -483,8 +571,12 @@ export default function BankCash() {
               </tbody>
               <tfoot className="bg-brand-50">
                 <tr>
-                  <td colSpan={5} className="p-3 font-bold text-brand-900">JUMLA</td>
-                  <td className="p-3 text-right font-bold text-brand-900">{money(total)}</td>
+                  <td colSpan={5} className="p-3 font-bold text-brand-900">
+                    JUMLA
+                  </td>
+                  <td className="p-3 text-right font-bold text-brand-900">
+                    {money(total)}
+                  </td>
                 </tr>
               </tfoot>
             </table>
@@ -517,38 +609,43 @@ export default function BankCash() {
 // ATTACHMENTS MODAL
 // ============================================================
 function AttachmentsModal({
-  expense, onClose,
+  expense,
+  onClose,
 }: {
   expense: Expense;
   onClose: () => void;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
 
-  const attachments = [
-    expense.receipt_file && {
+  type AttachmentRow = {
+    name: string;
+    data: string;
+    icon: ReactNode;
+  };
+
+  const rows: AttachmentRow[] = [];
+
+  if (expense.receipt_file) {
+    rows.push({
       name: "Risiti",
       data: expense.receipt_file,
       icon: <FiFileText size={18} />,
-      color: "emerald",
-    },
-    expense.deposit_slip_file && {
+    });
+  }
+  if (expense.deposit_slip_file) {
+    rows.push({
       name: "Bank Deposit Slip",
       data: expense.deposit_slip_file,
       icon: <FiCreditCard size={18} />,
-      color: "blue",
-    },
-    ...(expense.attachment_files || []).map((a, i) => ({
+    });
+  }
+  (expense.attachment_files || []).forEach((a, i) => {
+    rows.push({
       name: a.name || `Kiambatisho ${i + 1}`,
       data: a.data,
       icon: <FiImage size={18} />,
-      color: "slate",
-    })),
-  ].filter(Boolean) as Array<{
-    name: string;
-    data: string;
-    icon: React.ReactNode;
-    color: string;
-  }>;
+    });
+  });
 
   return (
     <div
@@ -565,10 +662,14 @@ function AttachmentsModal({
               <FiPaperclip size={18} /> Viambatanisho
             </h3>
             <p className="text-xs text-white/80 mt-1">
-              {expense.date} · {money(expense.amount)} · {expense.payment_method}
+              {expense.date} / {money(toNumber(expense.amount))} /{" "}
+              {expense.payment_method}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/20">
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-white/20"
+          >
             <FiX size={20} />
           </button>
         </div>
@@ -578,12 +679,14 @@ function AttachmentsModal({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <span className="text-slate-500">Bank:</span>{" "}
-                <span className="font-semibold">{expense.bank_name || "—"}</span>
+                <span className="font-semibold">
+                  {expense.bank_name || "Hakuna"}
+                </span>
               </div>
               <div>
                 <span className="text-slate-500">Reference:</span>{" "}
                 <span className="font-mono font-semibold">
-                  {expense.bank_reference || "—"}
+                  {expense.bank_reference || "Hakuna"}
                 </span>
               </div>
             </div>
@@ -591,14 +694,14 @@ function AttachmentsModal({
         )}
 
         <div className="flex-1 overflow-y-auto p-4">
-          {attachments.length === 0 ? (
+          {rows.length === 0 ? (
             <div className="text-center text-slate-400 py-10">
               <FiInbox size={32} className="mx-auto mb-2 text-slate-300" />
               <p className="text-sm">Hakuna viambatanisho vilivyowekwa.</p>
             </div>
           ) : (
             <div className="space-y-2">
-              {attachments.map((a, i) => (
+              {rows.map((a, i) => (
                 <div
                   key={i}
                   className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3"
@@ -634,14 +737,19 @@ function AttachmentsModal({
         </div>
 
         <div className="px-4 py-3 border-t border-slate-100 flex justify-end">
-          <button className="btn" onClick={onClose}>Funga</button>
+          <button className="btn" onClick={onClose}>
+            Funga
+          </button>
         </div>
       </div>
 
       {preview && (
         <div
           className="fixed inset-0 z-[60] bg-slate-900/80 flex items-center justify-center p-4"
-          onClick={(e) => { e.stopPropagation(); setPreview(null); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreview(null);
+          }}
         >
           <div
             className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
@@ -649,15 +757,26 @@ function AttachmentsModal({
           >
             <div className="flex items-center justify-between px-4 py-3 border-b">
               <h4 className="font-semibold">Hakiki ya Faili</h4>
-              <button onClick={() => setPreview(null)} className="p-1 rounded hover:bg-slate-100">
+              <button
+                onClick={() => setPreview(null)}
+                className="p-1 rounded hover:bg-slate-100"
+              >
                 <FiX size={18} />
               </button>
             </div>
             <div className="flex-1 overflow-auto p-4 bg-slate-50">
               {preview.startsWith("data:image/") ? (
-                <img src={preview} alt="Preview" className="max-w-full mx-auto rounded shadow" />
+                <img
+                  src={preview}
+                  alt="Preview"
+                  className="max-w-full mx-auto rounded shadow"
+                />
               ) : (
-                <iframe src={preview} title="PDF" className="w-full h-[70vh] rounded shadow" />
+                <iframe
+                  src={preview}
+                  title="PDF"
+                  className="w-full h-[70vh] rounded shadow"
+                />
               )}
             </div>
           </div>

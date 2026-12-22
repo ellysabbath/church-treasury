@@ -1,4 +1,6 @@
-
+// ============================================================
+// src/components/Sidebar.tsx
+// ============================================================
 import { NavLink } from "react-router-dom";
 import {
   FiHome,
@@ -36,7 +38,11 @@ import type { IconType } from "react-icons";
 import { RxZoomIn } from "react-icons/rx";
 import { PiUserPlusBold } from "react-icons/pi";
 import { useAuth } from "../lib/AuthContext";
+import type { Role } from "../lib/AuthContext";
 
+// ============================================================
+// TYPES
+// ============================================================
 type Props = {
   open: boolean;
   collapsed: boolean;
@@ -52,18 +58,30 @@ type Item = {
 type Group = {
   title: string;
   items: Item[];
-  roles?: string[];
+  roles?: Role[];
 };
 
-const ALL_ROLES = [
+// ============================================================
+// ROLE CONSTANTS — matching App.tsx
+// ============================================================
+const ALL_ROLES: Role[] = [
   "MCHUNGAJI",
   "MZEE_KIONGOZI",
   "MHAZINI",
   "MKUU_WA_UWAKILI",
 ];
 
-const PASTOR = ["MCHUNGAJI"];
+const PASTOR: Role[] = ["MCHUNGAJI"];
+const PASTOR_ELDER_TREASURER: Role[] = [
+  "MCHUNGAJI",
+  "MZEE_KIONGOZI",
+  "MHAZINI",
+];
+const PASTOR_LEGAL: Role[] = ["MCHUNGAJI", "MKUU_WA_UWAKILI"];
 
+// ============================================================
+// MENU GROUPS
+// ============================================================
 const groups: Group[] = [
   {
     title: "Muhtasari",
@@ -103,8 +121,16 @@ const groups: Group[] = [
       { to: "/church", label: "Akaunti 21", Icon: FiBriefcase },
       { to: "/departments", label: "Idara", Icon: RxZoomIn },
       { to: "/church/expenses", label: "Matumizi", Icon: FiTrendingDown },
-      { to: "/church/expenses/new", label: "Weka Matumizi Mapya", Icon: FiPlusCircle },
-      { to: "/church/bankcash", label: "Benki na Fedha Taslimu", Icon: FiDollarSign },
+      {
+        to: "/church/expenses/new",
+        label: "Weka Matumizi Mapya",
+        Icon: FiPlusCircle,
+      },
+      {
+        to: "/church/bankcash",
+        label: "Benki na Fedha Taslimu",
+        Icon: FiDollarSign,
+      },
     ],
   },
 
@@ -113,8 +139,16 @@ const groups: Group[] = [
     roles: ALL_ROLES,
     items: [
       { to: "/statement", label: "Taarifa ya Fedha", Icon: FiFileText },
-      { to: "/statement/compare", label: "Ulinganisho wa Taarifa", Icon: FiSliders },
-      { to: "/statement/print", label: "Chapisha Taarifa", Icon: FiUploadCloud },
+      {
+        to: "/statement/compare",
+        label: "Ulinganisho wa Taarifa",
+        Icon: FiSliders,
+      },
+      {
+        to: "/statement/print",
+        label: "Chapisha Taarifa",
+        Icon: FiUploadCloud,
+      },
     ],
   },
 
@@ -131,7 +165,7 @@ const groups: Group[] = [
 
   {
     title: "Maombi ya Fedha",
-    roles: ["MCHUNGAJI", "MZEE_KIONGOZI", "MHAZINI"],
+    roles: PASTOR_ELDER_TREASURER,
     items: [
       { to: "/requisitions", label: "Orodha ya Maombi", Icon: FiClipboard },
       { to: "/requisitions/new", label: "Ombi Jipya", Icon: FiPlusSquare },
@@ -145,16 +179,24 @@ const groups: Group[] = [
       { to: "/budget", label: "Bajeti ya Mwaka", Icon: FiTarget },
       { to: "/budget/new", label: "Unda Bajeti", Icon: FiPlusCircle },
       { to: "/budget/split", label: "Mgawanyo wa Mwezi", Icon: FiScissors },
-      { to: "/budget/tracking", label: "Ufuatiliaji wa Bajeti", Icon: FiActivity },
+      {
+        to: "/budget/tracking",
+        label: "Ufuatiliaji wa Bajeti",
+        Icon: FiActivity,
+      },
       { to: "/budget/transfers", label: "Uhamisho wa Bajeti", Icon: FiRepeat },
     ],
   },
 
   {
     title: "Usalama na Ukaguzi",
-    roles: ["MCHUNGAJI", "MKUU_WA_UWAKILI"],
+    roles: PASTOR_LEGAL,
     items: [
-      { to: "/users/permissions", label: "Ruhusa za Watumiaji", Icon: FiKey },
+      {
+        to: "/users/permissions",
+        label: "Ruhusa za Watumiaji",
+        Icon: FiKey,
+      },
       { to: "/security/audit", label: "Rekodi za Ukaguzi", Icon: FiBookOpen },
       { to: "/security/backup", label: "Hifadhi Nakala", Icon: FiHardDrive },
     ],
@@ -163,9 +205,7 @@ const groups: Group[] = [
   {
     title: "Mfumo",
     roles: PASTOR,
-    items: [
-      { to: "/settings", label: "Mipangilio", Icon: FiSettings },
-    ],
+    items: [{ to: "/settings", label: "Mipangilio", Icon: FiSettings }],
   },
 
   {
@@ -178,36 +218,28 @@ const groups: Group[] = [
   },
 ];
 
-export default function Sidebar({
-  open,
-  collapsed,
-  onClose,
-}: Props) {
+// ============================================================
+// MAIN
+// ============================================================
+export default function Sidebar({ open, collapsed, onClose }: Props) {
   const { user, loading, hasRole } = useAuth();
 
-  // Epuka kuonyesha menu kabla taarifa za user hazijapatikana
   if (loading) {
     return (
       <aside className="bg-white border-r border-slate-200 h-full w-64 flex items-center justify-center">
-        <span className="text-sm text-slate-400">
-          Inapakia menyu...
-        </span>
+        <span className="text-sm text-slate-400">Inapakia menyu...</span>
       </aside>
     );
   }
 
   const visibleGroups = groups.filter((group) => {
     if (!group.roles) return true;
-
-    return hasRole(
-      group.roles as typeof user extends null
-        ? never
-        : NonNullable<typeof user>["role"][]
-    );
+    return hasRole(group.roles);
   });
 
   return (
     <>
+      {/* MOBILE OVERLAY */}
       {open && (
         <div
           className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm z-40 md:hidden"
@@ -215,15 +247,14 @@ export default function Sidebar({
         />
       )}
 
+      {/* SIDEBAR */}
       <aside
         className={[
           "bg-white border-r border-slate-200 text-slate-700",
           "flex flex-col h-full z-50 shadow-sm",
           "transition-all duration-300 ease-in-out",
           "fixed md:static top-0 left-0",
-          open
-            ? "translate-x-0"
-            : "-translate-x-full md:translate-x-0",
+          open ? "translate-x-0" : "-translate-x-full md:translate-x-0",
           collapsed ? "md:w-16" : "md:w-64",
           "w-64",
         ].join(" ")}
@@ -235,12 +266,10 @@ export default function Sidebar({
               <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-sm">
                 H
               </div>
-
               <div>
                 <div className="font-bold text-slate-800 text-sm leading-tight">
                   Hazina
                 </div>
-
                 <div className="text-[10px] text-slate-400 leading-tight truncate max-w-[140px]">
                   {user?.name ?? "Mfumo wa Hazina"}
                 </div>
@@ -299,11 +328,8 @@ export default function Sidebar({
                             : "text-slate-400 group-hover:text-brand-600 transition-colors"
                         }
                       />
-
                       {!collapsed && (
-                        <span className="truncate">
-                          {item.label}
-                        </span>
+                        <span className="truncate">{item.label}</span>
                       )}
                     </>
                   )}
@@ -315,7 +341,7 @@ export default function Sidebar({
 
         {/* FOOTER */}
         <div className="px-3 py-3 border-t border-slate-200 text-[10px] text-slate-400 shrink-0 text-center">
-          {collapsed ? "v2.0" : "v2.0 · Mfumo wa Hazina"}
+          {collapsed ? "v2.0" : "v2.0 - Mfumo wa Hazina"}
         </div>
       </aside>
     </>
