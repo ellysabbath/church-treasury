@@ -162,3 +162,46 @@ async registerRequestOtp(payload: {
     return !!authStorage.getAccess();
   },
 };
+
+
+/**
+ * Mchungaji anaweza kuona makanisa yote ya mtaa wake.
+ * Wengine wanaona kanisa lao moja pekee.
+ */
+export function isMchungaji(user: BackendUser | null): boolean {
+  return user?.role === "MCHUNGAJI";
+}
+
+/**
+ * Returns the church ID that should be auto-loaded for this user.
+ * - Mchungaji: null (atachagua kanisa lolote la mtaa wake — lakini
+ *   tutam-load la kwanza kiotomatiki)
+ * - Wengine: user.church (kanisa lao pekee)
+ */
+export function getDefaultChurchId(user: BackendUser | null): string | null {
+  if (!user) return null;
+  if (user.role === "MCHUNGAJI") return null;
+  return user.church ?? null;
+}
+
+/**
+ * Church filter params for /churches/ API:
+ * - Mchungaji: { mtaa: user.mtaa }
+ * - Wengine: { id: user.church }
+ */
+export function getChurchFilterParams(
+  user: BackendUser | null
+): Record<string, string> {
+  if (!user) return {};
+  if (user.role === "MCHUNGAJI") {
+    return user.mtaa ? { mtaa: user.mtaa } : {};
+  }
+  return user.church ? { id: user.church } : {};
+}
+
+/**
+ * Convenience: current user from storage.
+ */
+export function getCurrentUser(): BackendUser | null {
+  return authApi.currentUser();
+}

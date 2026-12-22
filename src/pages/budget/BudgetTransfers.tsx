@@ -1,5 +1,5 @@
 // ============================================================
-// BudgetTransfers.tsx — Uhamishaji wa Bajeti (backend-driven)
+// src/pages/budget/BudgetTransfers.tsx — Uhamishaji wa Bajeti
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
 import html2pdf from "html2pdf.js";
@@ -18,16 +18,19 @@ import {
   FiLoader,
   FiAlertCircle,
   FiRefreshCw,
-  FiPlus,
+  
 } from "react-icons/fi";
 import { BsArrowRightCircle } from "react-icons/bs";
 
 import { money } from "../../lib/format";
 import Field from "../../components/Field";
+import { useAuth } from "../../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../../lib/aut";
+import { api } from "../../lib/api";
 import {
   fetchTransfers,
   fetchDepartments,
-  fetchChurches,
+  
   createTransfer,
   deleteTransfer,
   type BudgetTransfer,
@@ -58,7 +61,12 @@ function currentMonth() {
 // MAIN
 // ============================================================
 export default function BudgetTransfers() {
-  const [churches, setChurches] = useState<{ id: string; name: string; code: string }[]>([]);
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
+
+  const [churches, setChurches] = useState<
+    { id: string; name: string; code: string }[]
+  >([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [transfers, setTransfers] = useState<BudgetTransfer[]>([]);
 
@@ -81,13 +89,16 @@ export default function BudgetTransfers() {
 
   // modals
   const [showTransferModal, setShowTransferModal] = useState(false);
-  const [modal, setModal] = useState<{ type: ActionType; transfer: BudgetTransfer } | null>(null);
-  const [previewTransfer, setPreviewTransfer] = useState<BudgetTransfer | null>(null);
+  const [modal, setModal] = useState<{
+    type: ActionType;
+    transfer: BudgetTransfer;
+  } | null>(null);
+  const [previewTransfer, setPreviewTransfer] = useState<BudgetTransfer | null>(
+    null
+  );
 
-  const churchId =
-    localStorage.getItem("lcts:activeChurchId") ||
-    new URLSearchParams(window.location.search).get("church") ||
-    "";
+  // AUTO church ID
+  const [churchId, setChurchId] = useState<string>("");
 
   // ---------- load ----------
   const load = async (silent = false) => {
@@ -96,12 +107,39 @@ export default function BudgetTransfers() {
     setErr("");
 
     try {
-      const [cs, ds] = await Promise.all([fetchChurches(), fetchDepartments()]);
+      // 1. Churches filtered kwa role
+      const churchParams = getChurchFilterParams(user);
+      const cRes = await api.get("/churches/", { params: churchParams });
+      const cs: { id: string; name: string; code: string }[] = Array.isArray(
+        cRes.data
+      )
+        ? cRes.data
+        : cRes.data?.results ?? [];
       setChurches(cs);
+
+      // 2. AUTO church ID
+      let cid = churchId;
+      if (cs.length > 0) {
+        if (mchungaji) {
+          const exists = cs.find((c) => c.id === churchId);
+          if (!exists) {
+            cid = cs[0].id;
+            setChurchId(cid);
+          }
+        } else {
+          const own = cs.find((c) => c.id === user?.church);
+          cid = own?.id ?? cs[0].id;
+          setChurchId(cid);
+        }
+      }
+
+      // 3. Departments
+      const ds = await fetchDepartments();
       setDepartments(ds);
 
-      if (churchId) {
-        const ts = await fetchTransfers(churchId);
+      // 4. Transfers
+      if (cid) {
+        const ts = await fetchTransfers(cid);
         setTransfers(ts);
       } else {
         setTransfers([]);
@@ -115,9 +153,10 @@ export default function BudgetTransfers() {
   };
 
   useEffect(() => {
-    load();
+    if (authLoading || !user) return;
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [churchId]);
+  }, [authLoading, user?.id]);
 
   const church = useMemo(
     () => churches.find((c) => c.id === churchId) || churches[0],
@@ -177,7 +216,8 @@ export default function BudgetTransfers() {
   const save = async () => {
     if (!f.from_dept || !f.to_dept) return alert("Chagua akaunti zote mbili.");
     if (!f.amount || f.amount <= 0) return alert("Kiasi lazima kiwe zaidi ya 0.");
-    if (f.from_dept === f.to_dept) return alert("Huwezi kuhamisha kwenda akaunti ileile.");
+    if (f.from_dept === f.to_dept)
+      return alert("Huwezi kuhamisha kwenda akaunti ileile.");
     if (!f.date) return alert("Weka tarehe ya uhamishaji.");
     if (!churchId) return alert("Chagua kanisa kwanza.");
 
@@ -282,7 +322,7 @@ export default function BudgetTransfers() {
   };
 
   // ---------- render ----------
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -298,7 +338,8 @@ export default function BudgetTransfers() {
         <div>
           <h1 className="page-title">Uhamishaji wa Bajeti</h1>
           <p className="text-sm text-slate-500 mt-1">
-            {church?.name || "Kanisa"} - Hamisha fedha kati ya akaunti za bajeti.
+            {church?.name || "Kanisa"} - Hamisha fedha kati ya akaunti za
+            bajeti.
           </p>
         </div>
 
@@ -308,7 +349,10 @@ export default function BudgetTransfers() {
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
 
@@ -377,12 +421,24 @@ export default function BudgetTransfers() {
         <table className="w-full text-sm">
           <thead className="bg-brand-50 text-left">
             <tr>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Tarehe</th>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Kutoka</th>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Kwenda</th>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">Kiasi</th>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">Sababu</th>
-              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-center">Vitendo</th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Tarehe
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Kutoka
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Kwenda
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                Kiasi
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Sababu
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-center">
+                Vitendo
+              </th>
             </tr>
           </thead>
 
@@ -390,22 +446,44 @@ export default function BudgetTransfers() {
             {filtered.map((t) => (
               <tr key={t.id} className="hover:bg-brand-50/50">
                 <td className="p-3">{t.date}</td>
-                <td className="p-3">{t.from_dept_name || deptName(t.from_dept)}</td>
-                <td className="p-3">{t.to_dept_name || deptName(t.to_dept)}</td>
-                <td className="p-3 text-right font-medium">{money(Number(t.amount))}</td>
+                <td className="p-3">
+                  {t.from_dept_name || deptName(t.from_dept)}
+                </td>
+                <td className="p-3">
+                  {t.to_dept_name || deptName(t.to_dept)}
+                </td>
+                <td className="p-3 text-right font-medium">
+                  {money(Number(t.amount))}
+                </td>
                 <td className="p-3 text-slate-600">{t.reason || "Hakuna"}</td>
                 <td className="p-3">
                   <div className="flex items-center justify-center gap-1">
-                    <IconBtn title="Preview" onClick={() => setModal({ type: "preview", transfer: t })}>
+                    <IconBtn
+                      title="Preview"
+                      onClick={() =>
+                        setModal({ type: "preview", transfer: t })
+                      }
+                    >
                       <FiEye size={14} />
                     </IconBtn>
-                    <IconBtn title="Download" onClick={() => setModal({ type: "download", transfer: t })}>
+                    <IconBtn
+                      title="Download"
+                      onClick={() =>
+                        setModal({ type: "download", transfer: t })
+                      }
+                    >
                       <FiDownload size={14} />
                     </IconBtn>
-                    <IconBtn title="Print" onClick={() => setModal({ type: "print", transfer: t })}>
+                    <IconBtn
+                      title="Print"
+                      onClick={() => setModal({ type: "print", transfer: t })}
+                    >
                       <FiPrinter size={14} />
                     </IconBtn>
-                    <IconBtn title="Share" onClick={() => setModal({ type: "share", transfer: t })}>
+                    <IconBtn
+                      title="Share"
+                      onClick={() => setModal({ type: "share", transfer: t })}
+                    >
                       <FiShare2 size={14} />
                     </IconBtn>
                     <IconBtn title="Futa" onClick={() => remove(t.id)} danger>
@@ -431,7 +509,9 @@ export default function BudgetTransfers() {
                 <td colSpan={3} className="p-3 font-bold text-brand-900">
                   JUMLA
                 </td>
-                <td className="p-3 text-right font-bold text-brand-900">{money(total)}</td>
+                <td className="p-3 text-right font-bold text-brand-900">
+                  {money(total)}
+                </td>
                 <td colSpan={2}></td>
               </tr>
             </tfoot>
@@ -453,9 +533,13 @@ export default function BudgetTransfers() {
               <div>
                 <div className="flex items-center gap-2 text-brand-700">
                   <BsArrowRightCircle size={20} />
-                  <h2 className="text-lg font-bold text-slate-800">Hamisha Bajeti</h2>
+                  <h2 className="text-lg font-bold text-slate-800">
+                    Hamisha Bajeti
+                  </h2>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">{church?.name || ""}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {church?.name || ""}
+                </p>
               </div>
 
               <button
@@ -484,7 +568,9 @@ export default function BudgetTransfers() {
                     className="input"
                     placeholder="Weka kiasi"
                     value={f.amount || ""}
-                    onChange={(e) => setF({ ...f, amount: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setF({ ...f, amount: Number(e.target.value) })
+                    }
                   />
                 </Field>
 
@@ -523,95 +609,239 @@ export default function BudgetTransfers() {
                     className="input"
                     placeholder="Jina la aliyeidhinisha"
                     value={f.approved_by}
-                    onChange={(e) => setF({ ...f, approved_by: e.target.value })}
+                    onChange={(e) =>
+                      setF({ ...f, approved_by: e.target.value })
+                    }
                   />
                 </Field>
 
-                <Field label="Sababu ya Uhamishaji">
+                <Field label="Sababu">
                   <input
                     className="input"
-                    placeholder="Eleza sababu ya uhamishaji"
+                    placeholder="Sababu ya uhamishaji"
                     value={f.reason}
                     onChange={(e) => setF({ ...f, reason: e.target.value })}
                   />
                 </Field>
               </div>
 
-              <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-sm text-blue-800">
-                <p className="font-semibold flex items-center gap-1">
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                <button
+                  className="btn inline-flex items-center gap-1"
+                  onClick={() => setShowTransferModal(false)}
+                >
+                  <FiX size={14} />
+                  Ghairi
+                </button>
+                <button
+                  className="btn-primary inline-flex items-center gap-1"
+                  onClick={save}
+                >
                   <FiCheckCircle size={14} />
-                  Kumbuka
-                </p>
-                <p className="mt-1 text-xs leading-relaxed">
-                  Hakikisha umechagua akaunti sahihi ya kutoa na akaunti ya kupokea
-                  kabla ya kuhifadhi.
-                </p>
+                  Hifadhi Uhamishaji
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACTION CONFIRM MODAL */}
+      {modal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setModal(null)}
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center">
+                  <FiFileText size={16} />
+                </div>
+                <h3 className="font-semibold text-slate-800">
+                  {modal.type === "preview" && "Angalia Uhamishaji"}
+                  {modal.type === "download" && "Pakua PDF"}
+                  {modal.type === "print" && "Chapisha"}
+                  {modal.type === "share" && "Shiriki"}
+                </h3>
+              </div>
+              <button
+                onClick={() => setModal(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-500"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <p className="text-sm text-slate-600">
+                {modal.type === "preview" &&
+                  "Una uhakika unataka kuangalia uhamishaji huu?"}
+                {modal.type === "download" &&
+                  "Una uhakika unataka kupakua uhamishaji huu kama PDF?"}
+                {modal.type === "print" &&
+                  "Una uhakika unataka kuchapisha uhamishaji huu?"}
+                {modal.type === "share" &&
+                  "Una uhakika unataka kushiriki uhamishaji huu?"}
+              </p>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
+                <div className="space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Tarehe:</span>
+                    <span className="font-medium">{modal.transfer.date}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Kutoka:</span>
+                    <span className="font-medium">
+                      {modal.transfer.from_dept_name ||
+                        deptName(modal.transfer.from_dept)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Kwenda:</span>
+                    <span className="font-medium">
+                      {modal.transfer.to_dept_name ||
+                        deptName(modal.transfer.to_dept)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Kiasi:</span>
+                    <span className="font-bold text-brand-700">
+                      {money(Number(modal.transfer.amount))}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 p-5 border-t border-slate-100">
-              <button className="btn" onClick={() => setShowTransferModal(false)}>
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100">
+              <button
+                className="btn inline-flex items-center gap-1"
+                onClick={() => setModal(null)}
+              >
+                <FiX size={14} />
                 Ghairi
               </button>
               <button
-                className="btn-primary inline-flex items-center justify-center gap-2"
-                onClick={save}
+                className="btn-primary inline-flex items-center gap-1"
+                onClick={confirmAction}
               >
-                <FiPlus size={16} />
-                Hifadhi Uhamishaji
+                <FiCheckCircle size={14} />
+                Endelea
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* CONFIRM MODAL */}
-      {modal && (
-        <ConfirmModal
-          type={modal.type}
-          transfer={modal.transfer}
-          deptName={deptName}
-          onCancel={() => setModal(null)}
-          onConfirm={confirmAction}
-        />
-      )}
-
       {/* PREVIEW MODAL */}
       {previewTransfer && (
-        <PreviewModal
-          transfer={previewTransfer}
-          churchName={church?.name ?? ""}
-          churchCode={church?.code ?? ""}
-          deptName={deptName}
-          onClose={() => setPreviewTransfer(null)}
-        />
-      )}
-
-      {/* HIDDEN PDF CONTENT */}
-      {previewTransfer && (
         <div
-          id={`print-${previewTransfer.id}`}
-          className="fixed -left-[9999px] top-0 w-[750px] bg-white"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewTransfer(null)}
         >
-          <PrintView
-            transfer={previewTransfer}
-            churchName={church?.name ?? ""}
-            churchCode={church?.code ?? ""}
-            deptName={deptName}
-          />
+          <div
+            className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <h3 className="font-semibold text-slate-800">
+                Uhamishaji wa Bajeti
+              </h3>
+              <button
+                onClick={() => setPreviewTransfer(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-500"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+
+            <div
+              id={`print-${previewTransfer.id}`}
+              className="p-6 space-y-4"
+            >
+              <div className="text-center border-b border-slate-200 pb-4">
+                <h2 className="text-lg font-bold text-brand-700">
+                  {church?.name || "Kanisa"}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {church?.code || ""}
+                </p>
+                <h3 className="text-base font-semibold text-slate-800 mt-2">
+                  Uhamishaji wa Bajeti
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <div className="text-xs text-slate-500">Tarehe</div>
+                  <div className="font-medium">{previewTransfer.date}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">Kiasi</div>
+                  <div className="font-bold text-brand-700">
+                    {money(Number(previewTransfer.amount))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">Kutoka</div>
+                  <div className="font-medium">
+                    {previewTransfer.from_dept_name ||
+                      deptName(previewTransfer.from_dept)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-500">Kwenda</div>
+                  <div className="font-medium">
+                    {previewTransfer.to_dept_name ||
+                      deptName(previewTransfer.to_dept)}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-xs text-slate-500">Sababu</div>
+                  <div className="font-medium">
+                    {previewTransfer.reason || "Hakuna"}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-xs text-slate-500">
+                    Aliyeidhinisha
+                  </div>
+                  <div className="font-medium">
+                    {previewTransfer.approved_by || "Hakuna"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100">
+              <button
+                className="btn inline-flex items-center gap-1"
+                onClick={() => setPreviewTransfer(null)}
+              >
+                <FiX size={14} />
+                Funga
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-/* ================= SMALL COMPONENTS ================= */
-
+// ============================================================
+// ICON BUTTON
+// ============================================================
 function IconBtn({
   children,
   title,
   onClick,
-  danger,
+  danger = false,
 }: {
   children: React.ReactNode;
   title: string;
@@ -620,6 +850,7 @@ function IconBtn({
 }) {
   return (
     <button
+      type="button"
       title={title}
       onClick={onClick}
       className={`p-1.5 rounded-md border transition-colors ${
@@ -630,218 +861,5 @@ function IconBtn({
     >
       {children}
     </button>
-  );
-}
-
-function ConfirmModal({
-  type,
-  transfer,
-  deptName,
-  onCancel,
-  onConfirm,
-}: {
-  type: ActionType;
-  transfer: BudgetTransfer;
-  deptName: (id: string) => string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const labels: Record<ActionType, string> = {
-    preview: "Kuonyesha hakiki ya uhamishaji?",
-    download: "Kupakua uhamishaji huu?",
-    print: "Kuchapisha uhamishaji huu?",
-    share: "Kushiriki uhamishaji huu?",
-  };
-
-  const icons: Record<ActionType, React.ReactNode> = {
-    preview: <FiEye size={20} />,
-    download: <FiDownload size={20} />,
-    print: <FiPrinter size={20} />,
-    share: <FiShare2 size={20} />,
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center">
-              {icons[type]}
-            </div>
-            <h3 className="font-semibold text-slate-800">Thibitisha</h3>
-          </div>
-          <button onClick={onCancel} className="p-1 rounded hover:bg-slate-100 text-slate-500">
-            <FiX size={18} />
-          </button>
-        </div>
-
-        <div className="p-4 space-y-3">
-          <p className="text-sm text-slate-600">{labels[type]}</p>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 space-y-1">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Tarehe</span>
-              <span className="font-medium">{transfer.date}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Kutoka</span>
-              <span className="font-medium">
-                {transfer.from_dept_name || deptName(transfer.from_dept)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Kwenda</span>
-              <span className="font-medium">
-                {transfer.to_dept_name || deptName(transfer.to_dept)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Kiasi</span>
-              <span className="font-semibold text-brand-700">
-                {money(Number(transfer.amount))}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100">
-          <button className="btn" onClick={onCancel}>
-            Ghairi
-          </button>
-          <button className="btn-primary inline-flex items-center gap-1" onClick={onConfirm}>
-            <FiCheckCircle size={14} />
-            Endelea
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PreviewModal({
-  transfer,
-  churchName,
-  churchCode,
-  deptName,
-  onClose,
-}: {
-  transfer: BudgetTransfer;
-  churchName: string;
-  churchCode: string;
-  deptName: (id: string) => string;
-  onClose: () => void;
-}) {
-  const from = transfer.from_dept_name || deptName(transfer.from_dept);
-  const to = transfer.to_dept_name || deptName(transfer.to_dept);
-
-  return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-2">
-            <FiFileText className="text-brand-600" size={18} />
-            <h3 className="font-semibold text-slate-800">Hakiki ya Uhamishaji</h3>
-          </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-slate-100 text-slate-500">
-            <FiX size={18} />
-          </button>
-        </div>
-
-        <div className="p-6 overflow-y-auto flex-1 bg-slate-50">
-          <div className="bg-white border border-slate-200 rounded-lg p-8 shadow-sm">
-            <div className="text-center mb-6">
-              <div className="font-bold text-lg text-slate-800">{churchName}</div>
-              <div className="text-xs text-slate-500">{churchCode}</div>
-              <div className="text-xs text-slate-500 mt-1">Uhamishaji wa Bajeti</div>
-            </div>
-
-            <div className="border-t border-slate-200 pt-4 space-y-3 text-sm">
-              <Row label="Tarehe" value={transfer.date} />
-              <Row label="Kutoka" value={from} />
-              <Row label="Kwenda" value={to} />
-              <Row label="Kiasi" value={money(Number(transfer.amount))} bold />
-              <Row label="Sababu" value={transfer.reason || "Hakuna"} />
-              <Row label="Aliyeidhinisha" value={transfer.approved_by || "Hakuna"} />
-            </div>
-
-            <div className="mt-10 grid grid-cols-2 gap-6 text-xs text-center">
-              <div className="border-t border-slate-300 pt-1">Mweka Hazina</div>
-              <div className="border-t border-slate-300 pt-1">Mchungaji / Mzee</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 px-4 py-3 border-t border-slate-100 shrink-0">
-          <button className="btn" onClick={onClose}>
-            Funga
-          </button>
-          <button
-            className="btn-primary inline-flex items-center gap-1"
-            onClick={() => window.print()}
-          >
-            <FiPrinter size={14} />
-            Chapisha
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  value,
-  bold,
-}: {
-  label: string;
-  value: string;
-  bold?: boolean;
-}) {
-  return (
-    <div className="flex justify-between gap-4">
-      <span className="text-slate-500">{label}</span>
-      <span className={bold ? "font-bold text-brand-700" : "font-medium text-slate-800"}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function PrintView({
-  transfer,
-  churchName,
-  churchCode,
-  deptName,
-}: {
-  transfer: BudgetTransfer;
-  churchName: string;
-  churchCode: string;
-  deptName: (id: string) => string;
-}) {
-  const from = transfer.from_dept_name || deptName(transfer.from_dept);
-  const to = transfer.to_dept_name || deptName(transfer.to_dept);
-
-  return (
-    <div className="p-10 text-slate-800">
-      <div className="text-center mb-6">
-        <div className="font-bold text-lg">{churchName}</div>
-        <div className="text-xs">{churchCode}</div>
-        <div className="text-xs mt-1">Uhamishaji wa Bajeti</div>
-      </div>
-
-      <div className="space-y-2 text-sm">
-        <Row label="Tarehe" value={transfer.date} />
-        <Row label="Kutoka" value={from} />
-        <Row label="Kwenda" value={to} />
-        <Row label="Kiasi" value={money(Number(transfer.amount))} bold />
-        <Row label="Sababu" value={transfer.reason || "Hakuna"} />
-        <Row label="Aliyeidhinisha" value={transfer.approved_by || "Hakuna"} />
-      </div>
-
-      <div className="mt-16 grid grid-cols-2 gap-6 text-xs text-center">
-        <div className="border-t pt-1">Mweka Hazina</div>
-        <div className="border-t pt-1">Mchungaji / Mzee</div>
-      </div>
-    </div>
   );
 }

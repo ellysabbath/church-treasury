@@ -1,266 +1,234 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+// ============================================================
+// src/pages/EntriesList.tsx
+// ============================================================
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  FiArrowLeft, FiSave, FiLoader, FiAlertCircle, FiInfo,
-  FiBook, FiPlus, FiX, FiUser, FiEye,
+  FiPlus,
+  FiRefreshCw,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiInbox,
+  FiCalendar,
+  FiEdit2,
+  FiTrash2,
+  FiEye,
+  FiFilter,
 } from "react-icons/fi";
+
 import { api } from "../../lib/api";
-import Field from "../../components/Field";
-import { money, todayISO } from "../../lib/format";
+import { useAuth } from "../../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../../lib/aut";
+import { money } from "../../lib/format";
 
 // ============================================================
 // TYPES
 // ============================================================
-type Church = { id: string; name: string; code: string };
-type Department = {
-  id: string; name: string; description: string; is_auto_sadaka: boolean;
+type Church = {
+  id: string;
+  name: string;
+  code: string;
 };
 
-type SpecialOffering = { name: string; amount: number; bucket: "SEC" | "LOCAL" };
-
-type EntryForm = {
+type Entry = {
+  id: string;
   church: string;
-  date: string;
+  church_name?: string;
+  date?: string;
+  sabbath_number?: number;
   month: string;
-  sabbath_number: number;
-  area: string;
-  report_date: string;
-
-  tithe: number;
-  sadaka_58_sec: number;
-  camps_sec: number;
-
-  sadaka_42_local: number;
-  majengo_local: number;
-  camps_local: number;
-
-  salio_pungufu_zidio: number;
-  bank_name: string;
-  deposited: boolean;
-
-  receipt_no: string;
-  special_offerings: SpecialOffering[];
-  dept_incomes: Record<string, number>;
-
-  mhazini_name: string;
-  mzee_kanisa_name: string;
-  mchungaji_mtaa_name: string;
+  tithe: string | number;
+  sadaka_58_sec: string | number;
+  camps_sec: string | number;
+  sadaka_42_local: string | number;
+  majengo_local: string | number;
+  camps_local: string | number;
+  total?: string | number;
 };
 
-const emptyForm = (churchId: string): EntryForm => ({
-  church: churchId,
-  date: todayISO(),
-  month: todayISO().slice(0, 7),
-  sabbath_number: 1,
-  area: "",
-  report_date: todayISO(),
-  tithe: 0,
-  sadaka_58_sec: 0,
-  camps_sec: 0,
-  sadaka_42_local: 0,
-  majengo_local: 0,
-  camps_local: 0,
-  salio_pungufu_zidio: 0,
-  bank_name: "",
-  deposited: false,
-  receipt_no: "",
-  special_offerings: [],
-  dept_incomes: {},
-  mhazini_name: "",
-  mzee_kanisa_name: "",
-  mchungaji_mtaa_name: "",
-});
+function toNumber(v: unknown): number {
+  if (v === null || v === undefined || v === "") return 0;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function extractList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "results" in data &&
+    Array.isArray((data as any).results)
+  ) {
+    return (data as any).results as T[];
+  }
+  return [];
+}
 
 // ============================================================
 // MAIN
 // ============================================================
-export default function EntryNew() {
-  const nav = useNavigate();
+export default function EntriesList() {
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
 
   const [churches, setChurches] = useState<Church[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [churchId, setChurchId] = useState<string>("");
+
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [err, setErr] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const [activeChurchId, setActiveChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
-  const [f, setF] = useState<EntryForm>(emptyForm(activeChurchId));
+  const [monthFilter, setMonthFilter] = useState<string>("");
 
-  // ---------------- LOAD ----------------
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      setErr("");
-      const [c, d] = await Promise.allSettled([
-        api.get("/churches/"),
-        api.get("/departments/"),
-      ]);
-
-      const warns: string[] = [];
-
-      if (c.status === "fulfilled") {
-        const list: Church[] = Array.isArray(c.value.data)
-          ? c.value.data : c.value.data?.results || [];
-        setChurches(list);
-        const chId = activeChurchId || list[0]?.id || "";
-        if (chId) {
-          setActiveChurchId(chId);
-          setF((p) => ({ ...p, church: chId }));
-        }
-      } else warns.push("Makanisa hayakupatikana.");
-
-      if (d.status === "fulfilled") {
-        const list: Department[] = Array.isArray(d.value.data)
-          ? d.value.data : d.value.data?.results || [];
-        setDepartments(list);
-      } else warns.push("Idara hazikupatikana.");
-
-      if (warns.length) setWarnings(warns);
-      setLoading(false);
-    };
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ---------------- HELPERS ----------------
-  const set = <K extends keyof EntryForm>(k: K, v: EntryForm[K]) =>
-    setF((prev) => ({ ...prev, [k]: v }));
-
-  const activeChurch = churches.find((c) => c.id === f.church);
-  const manualDepts = departments.filter((d) => !d.is_auto_sadaka);
-
-  const addSpecial = (bucket: "SEC" | "LOCAL") =>
-    set("special_offerings", [
-      ...f.special_offerings,
-      { name: "", amount: 0, bucket },
-    ]);
-
-  const updateSpecial = (i: number, key: keyof SpecialOffering, value: any) => {
-    const next = [...f.special_offerings];
-    next[i] = { ...next[i], [key]: value };
-    set("special_offerings", next);
-  };
-
-  const removeSpecial = (i: number) =>
-    set("special_offerings", f.special_offerings.filter((_, j) => j !== i));
-
-  const setDeptIncome = (deptId: string, value: number) =>
-    set("dept_incomes", { ...f.dept_incomes, [deptId]: value });
-
-  // ---------------- LIVE TOTALS ----------------
-  const secSpecialsTotal = f.special_offerings
-    .filter((s) => s.bucket === "SEC")
-    .reduce((sum, s) => sum + (s.amount || 0), 0);
-
-  const localSpecialsTotal = f.special_offerings
-    .filter((s) => s.bucket === "LOCAL")
-    .reduce((sum, s) => sum + (s.amount || 0), 0);
-
-  const deptTotal = Object.values(f.dept_incomes).reduce(
-    (sum, v) => sum + (v || 0), 0
-  );
-
-  const jumlaAmana = f.tithe + f.sadaka_58_sec + f.camps_sec + secSpecialsTotal;
-  const jumlaKanisa =
-    f.sadaka_42_local + f.majengo_local + f.camps_local +
-    localSpecialsTotal + deptTotal;
-  const jumlaYote = jumlaAmana + jumlaKanisa;
-
-  // ---------------- SAVE ----------------
-  // gotoPreview = true  → baada ya kuhifadhi, nenda /entries/:id/report
-  // gotoPreview = false → nenda /entries
-  const save = async (gotoPreview: boolean) => {
+  // ============================================================
+  // LOAD
+  // ============================================================
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
     setErr("");
-    if (!f.church) return setErr("Chagua kanisa.");
-    if (!f.date) return setErr("Weka tarehe.");
-    if (!f.sabbath_number) return setErr("Chagua Sabato.");
-
-    setSaving(true);
-
-    const payload: any = {
-      church: f.church,
-      date: f.date,
-      month: f.date.slice(0, 7),
-      sabbath_number: f.sabbath_number,
-      area: f.area.trim(),
-      report_date: f.report_date || f.date,
-      tithe: f.tithe,
-      sadaka_58_sec: f.sadaka_58_sec,
-      camps_sec: f.camps_sec,
-      sadaka_42_local: f.sadaka_42_local,
-      majengo_local: f.majengo_local,
-      camps_local: f.camps_local,
-      salio_pungufu_zidio: f.salio_pungufu_zidio,
-      bank_name: f.bank_name.trim(),
-      deposited: f.deposited,
-      receipt_no: f.receipt_no.trim(),
-      special_offerings: f.special_offerings
-        .filter((s) => s.name.trim() && s.amount > 0)
-        .map((s) => ({ name: s.name.trim(), amount: s.amount, bucket: s.bucket })),
-      dept_incomes: Object.entries(f.dept_incomes)
-        .filter(([, v]) => v > 0)
-        .map(([department, amount]) => ({ department, amount })),
-      mhazini_name: f.mhazini_name.trim(),
-      mzee_kanisa_name: f.mzee_kanisa_name.trim(),
-      mchungaji_mtaa_name: f.mchungaji_mtaa_name.trim(),
-    };
+    setWarnings([]);
 
     try {
-      const res = await api.post("/entries/", payload);
-      const createdId = res?.data?.id;
+      const churchParams = getChurchFilterParams(user);
+      const cRes = await api.get("/churches/", { params: churchParams });
+      const cs = extractList<Church>(cRes.data);
+      setChurches(cs);
 
-      if (gotoPreview && createdId) {
-        // 🔥 Nenda kwenye PREVIEW ya taarifa
-        nav(`/entries/${createdId}/report`);
+      // AUTO church ID
+      let cid = churchId;
+      if (cs.length > 0) {
+        if (mchungaji) {
+          const exists = cs.find((c) => c.id === churchId);
+          if (!exists) {
+            cid = cs[0].id;
+            setChurchId(cid);
+          }
+        } else {
+          const own = cs.find((c) => c.id === user?.church);
+          cid = own?.id ?? cs[0].id;
+          setChurchId(cid);
+        }
+      }
+
+      // Entries kwa kanisa hilo
+      if (cid) {
+        const eRes = await api.get("/entries/", { params: { church: cid } });
+        setEntries(extractList<Entry>(eRes.data));
       } else {
-        nav("/entries");
+        setEntries([]);
       }
     } catch (e: any) {
-      const detail =
-        e?.response?.data?.detail ||
-        JSON.stringify(e?.response?.data) ||
-        "Imeshindwa kuhifadhi ingizo.";
-      setErr(detail);
+      console.error("[EntriesList] load error:", e);
+      setErr(e?.response?.data?.detail || "Imeshindwa kupakia maingizo.");
+      setWarnings(["Baadhi ya data haikupatikana."]);
     } finally {
-      setSaving(false);
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
-  // ---------------- LOADING ----------------
-  if (loading) {
+  useEffect(() => {
+    if (authLoading || !user) return;
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user?.id]);
+
+  // ============================================================
+  // FILTER
+  // ============================================================
+  const months = useMemo(
+    () =>
+      Array.from(new Set(entries.map((e) => e.month)))
+        .sort()
+        .reverse(),
+    [entries]
+  );
+
+  const filtered = useMemo(
+    () =>
+      entries.filter((e) => (!monthFilter || e.month === monthFilter)),
+    [entries, monthFilter]
+  );
+
+  const totalAmount = useMemo(
+    () =>
+      filtered.reduce(
+        (s, e) =>
+          s +
+          toNumber(e.tithe) +
+          toNumber(e.sadaka_58_sec) +
+          toNumber(e.camps_sec) +
+          toNumber(e.sadaka_42_local) +
+          toNumber(e.majengo_local) +
+          toNumber(e.camps_local),
+        0
+      ),
+    [filtered]
+  );
+
+  // ============================================================
+  // DELETE
+  // ============================================================
+  const remove = async (id: string) => {
+    if (!confirm("Una uhakika unataka kufuta ingizo hili?")) return;
+    try {
+      await api.delete(`/entries/${id}/`);
+      setEntries((prev) => prev.filter((e) => e.id !== id));
+    } catch (e: any) {
+      alert(e?.response?.data?.detail || "Imeshindwa kufuta ingizo.");
+    }
+  };
+
+  // ============================================================
+  // LOADING
+  // ============================================================
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
-        Inapakia fomu...
+        Inapakia maingizo...
       </div>
     );
   }
 
-  // ---------------- RENDER ----------------
+  // ============================================================
+  // RENDER
+  // ============================================================
   return (
-    <div className="space-y-4 max-w-4xl">
-      {/* BREADCRUMB */}
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Link to="/entries" className="inline-flex items-center gap-1 hover:text-brand-600">
-          <FiArrowLeft size={14} /> Maingizo
-        </Link>
-        <span className="text-slate-300">/</span>
-        <span className="text-slate-700 font-medium">Ingizo Jipya</span>
-      </div>
-
+    <div className="space-y-4">
       {/* HEADER */}
-      <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
-          <FiBook size={22} />
-        </div>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
-          <h1 className="page-title mb-0">Taarifa ya Mhazini wa Kanisa</h1>
+          <h1 className="page-title">Maingizo ya Sabato</h1>
           <p className="text-sm text-slate-500">
-            {activeChurch?.name || "Chagua kanisa"}
+            {churches.find((c) => c.id === churchId)?.name || "Kanisa"} ·{" "}
+            {filtered.length} rekodi
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => load(true)}
+            disabled={refreshing}
+            className="btn inline-flex items-center gap-1.5 text-xs"
+          >
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+          <Link
+            to="/entries/new"
+            className="btn-primary inline-flex items-center gap-1.5"
+          >
+            <FiPlus size={16} /> Ingizo Jipya
+          </Link>
         </div>
       </div>
 
@@ -271,7 +239,9 @@ export default function EntryNew() {
           <div>
             <div className="font-semibold">Baadhi ya data haikupatikana:</div>
             <ul className="list-disc list-inside mt-1 text-xs">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
             </ul>
           </div>
         </div>
@@ -285,404 +255,148 @@ export default function EntryNew() {
         </div>
       )}
 
-      {/* HEADER YA FOMU */}
-      <div className="card grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Field label="Kanisa *">
+      {/* FILTER */}
+      <div className="card flex flex-col md:flex-row gap-3 md:items-center">
+        <div className="flex items-center gap-2">
+          <FiCalendar className="text-slate-400" size={16} />
           <select
-            className="input"
-            value={f.church}
-            onChange={(e) => {
-              set("church", e.target.value);
-              setActiveChurchId(e.target.value);
-              localStorage.setItem("lcts:activeChurchId", e.target.value);
-            }}
+            className="input md:max-w-[160px]"
+            value={monthFilter}
+            onChange={(e) => setMonthFilter(e.target.value)}
           >
-            <option value="">— Chagua Kanisa -</option>
-            {churches.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
+            <option value="">Miezi yote</option>
+            {months.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
             ))}
           </select>
-        </Field>
-
-        <Field label="Tarehe ya Matoleo *">
-          <input
-            type="date"
-            className="input"
-            value={f.date}
-            onChange={(e) => {
-              set("date", e.target.value);
-              set("month", e.target.value.slice(0, 7));
-            }}
-          />
-        </Field>
-
-        <Field label="Sabato ya Mwezi">
-          <select
-            className="input"
-            value={f.sabbath_number}
-            onChange={(e) => setF({ ...f, sabbath_number: Number(e.target.value) })}
-          >
-            {[1, 2, 3, 4, 5].map((n) => (
-              <option key={n} value={n}>Sabato ya {n}</option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Risiti">
-          <input
-            className="input"
-            value={f.receipt_no}
-            onChange={(e) => set("receipt_no", e.target.value)}
-            placeholder="RIS-001"
-          />
-        </Field>
-
-        <Field label="MTAK (eneo)">
-          <input
-            className="input"
-            value={f.area}
-            onChange={(e) => set("area", e.target.value)}
-            placeholder="MTAK LOEMBE"
-          />
-        </Field>
-
-        <Field label="Tarehe ya Taarifa">
-          <input
-            type="date"
-            className="input"
-            value={f.report_date}
-            onChange={(e) => set("report_date", e.target.value)}
-          />
-        </Field>
-      </div>
-
-      {/* ============================================================
-          A: PESA YA AMANA (JIMBO) → SEC
-         ============================================================ */}
-      <div className="card border-brand-200 bg-brand-50/40">
-        <h2 className="text-sm font-bold text-brand-800 mb-3">
-          A: PESA YA AMANA (JIMBO)
-        </h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Field label="Zaka (100%)">
-            <input
-              type="number"
-              className="input"
-              value={f.tithe || ""}
-              onChange={(e) => set("tithe", Number(e.target.value))}
-            />
-          </Field>
-
-          <Field label="58% Sadaka (SEC)">
-            <input
-              type="number"
-              className="input"
-              value={f.sadaka_58_sec || ""}
-              onChange={(e) => set("sadaka_58_sec", Number(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Sadaka ya Makambi (SEC)">
-            <input
-              type="number"
-              className="input"
-              value={f.camps_sec || ""}
-              onChange={(e) => set("camps_sec", Number(e.target.value))}
-            />
-          </Field>
         </div>
 
-        {/* SEC Special Offerings */}
-        <div className="mt-4">
-          <div className="flex items-center justify-between mb-2">
-            <div className="text-xs font-semibold text-brand-800">
-              Sadaka Nyinginezo (SEC)
-            </div>
-            <button
-              type="button"
-              className="btn inline-flex items-center gap-1 text-xs"
-              onClick={() => addSpecial("SEC")}
-            >
-              <FiPlus size={12} /> Ongeza
-            </button>
-          </div>
+        <div className="md:ml-auto flex items-center gap-2 text-sm">
+          <FiFilter className="text-slate-400" size={14} />
+          <span className="text-slate-500">{filtered.length} rekodi</span>
+          <span className="text-slate-400">/</span>
+          <span className="font-semibold text-slate-800">
+            {money(totalAmount)}
+          </span>
+        </div>
+      </div>
 
-          {f.special_offerings.filter((s) => s.bucket === "SEC").length === 0 ? (
-            <div className="text-xs text-slate-500 py-2">
-              Hakuna sadaka maalum za SEC bado.
-            </div>
-          ) : (
-            f.special_offerings.map((s, i) =>
-              s.bucket === "SEC" ? (
-                <div key={i} className="flex gap-2 mb-1">
-                  <input
-                    className="input flex-1"
-                    placeholder="Jina (mfano: SEC Majengo)"
-                    value={s.name}
-                    onChange={(e) => updateSpecial(i, "name", e.target.value)}
-                  />
-                  <input
-                    className="input w-32"
-                    type="number"
-                    placeholder="Kiasi"
-                    value={s.amount || ""}
-                    onChange={(e) => updateSpecial(i, "amount", Number(e.target.value))}
-                  />
-                  <button
-                    type="button"
-                    className="btn-danger inline-flex items-center gap-1 text-xs"
-                    onClick={() => removeSpecial(i)}
-                  >
-                    <FiX size={12} />
-                  </button>
-                </div>
-              ) : null
-            )
+      {/* TABLE */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-brand-50 text-left">
+            <tr>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Mwezi
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase">
+                Sabato
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                Zaka
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                58% SEC
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                42% Local
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-right">
+                Jumla
+              </th>
+              <th className="p-3 font-semibold text-brand-800 text-xs uppercase text-center">
+                Vitendo
+              </th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-100">
+            {filtered.map((e) => {
+              const total =
+                toNumber(e.tithe) +
+                toNumber(e.sadaka_58_sec) +
+                toNumber(e.camps_sec) +
+                toNumber(e.sadaka_42_local) +
+                toNumber(e.majengo_local) +
+                toNumber(e.camps_local);
+
+              return (
+                <tr key={e.id} className="hover:bg-brand-50/50">
+                  <td className="p-3 font-medium">{e.month}</td>
+                  <td className="p-3">
+                    {e.sabbath_number ?? "—"}
+                    {e.date && (
+                      <span className="text-xs text-slate-400 ml-1">
+                        ({e.date})
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-3 text-right">{money(toNumber(e.tithe))}</td>
+                  <td className="p-3 text-right">
+                    {money(toNumber(e.sadaka_58_sec))}
+                  </td>
+                  <td className="p-3 text-right">
+                    {money(toNumber(e.sadaka_42_local))}
+                  </td>
+                  <td className="p-3 text-right font-semibold">
+                    {money(total)}
+                  </td>
+                  <td className="p-3">
+                    <div className="flex items-center justify-center gap-1">
+                      <Link
+                        to={`/entries/${e.id}`}
+                        title="Angalia"
+                        className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"
+                      >
+                        <FiEye size={14} />
+                      </Link>
+                      <Link
+                        to={`/entries/${e.id}/edit`}
+                        title="Hariri"
+                        className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-brand-50 hover:text-brand-700"
+                      >
+                        <FiEdit2 size={14} />
+                      </Link>
+                      <button
+                        type="button"
+                        title="Futa"
+                        onClick={() => remove(e.id)}
+                        className="p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50"
+                      >
+                        <FiTrash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={7} className="p-10 text-center text-slate-400">
+                  <FiInbox size={36} className="mx-auto mb-2 text-slate-300" />
+                  Hakuna maingizo kwa vichujio hivi.
+                </td>
+              </tr>
+            )}
+          </tbody>
+
+          {filtered.length > 0 && (
+            <tfoot className="bg-slate-50 border-t-2 border-slate-200">
+              <tr>
+                <td colSpan={5} className="p-3 font-bold text-slate-800">
+                  JUMLA
+                </td>
+                <td className="p-3 text-right font-bold text-brand-700">
+                  {money(totalAmount)}
+                </td>
+                <td></td>
+              </tr>
+            </tfoot>
           )}
-        </div>
-
-        {/* Jumla A */}
-        <div className="mt-3 pt-3 border-t border-brand-200 flex justify-between text-sm">
-          <span className="font-semibold text-brand-900">JUMLA (Amana)</span>
-          <span className="font-bold text-brand-900">{money(jumlaAmana)}</span>
-        </div>
-      </div>
-
-      {/* ============================================================
-          B: PESA YA KANISA
-         ============================================================ */}
-      <div className="card border-emerald-200 bg-emerald-50/40">
-        <h2 className="text-sm font-bold text-emerald-800 mb-3">
-          B: PESA YA KANISA
-        </h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Field label="42% Sadaka (Kanisa)">
-            <input
-              type="number"
-              className="input"
-              value={f.sadaka_42_local || ""}
-              onChange={(e) => set("sadaka_42_local", Number(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Majengo">
-            <input
-              type="number"
-              className="input"
-              value={f.majengo_local || ""}
-              onChange={(e) => set("majengo_local", Number(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Makambi (Local)">
-            <input
-              type="number"
-              className="input"
-              value={f.camps_local || ""}
-              onChange={(e) => set("camps_local", Number(e.target.value))}
-            />
-          </Field>
-        </div>
-
-        {/* LOCAL Special Offerings */}
-        <div className="mt-4">
-          <div className="flex items-center justify-between mb-2">
-            <div className="text-xs font-semibold text-emerald-800">
-              Sadaka Maalum za Kanisa
-            </div>
-            <button
-              type="button"
-              className="btn inline-flex items-center gap-1 text-xs"
-              onClick={() => addSpecial("LOCAL")}
-            >
-              <FiPlus size={12} /> Ongeza
-            </button>
-          </div>
-
-          {f.special_offerings.filter((s) => s.bucket === "LOCAL").length === 0 ? (
-            <div className="text-xs text-slate-500 py-2">
-              Hakuna sadaka maalum za kanisa bado.
-            </div>
-          ) : (
-            f.special_offerings.map((s, i) =>
-              s.bucket === "LOCAL" ? (
-                <div key={i} className="flex gap-2 mb-1">
-                  <input
-                    className="input flex-1"
-                    placeholder="Jina (mfano: Shukrani)"
-                    value={s.name}
-                    onChange={(e) => updateSpecial(i, "name", e.target.value)}
-                  />
-                  <input
-                    className="input w-32"
-                    type="number"
-                    placeholder="Kiasi"
-                    value={s.amount || ""}
-                    onChange={(e) => updateSpecial(i, "amount", Number(e.target.value))}
-                  />
-                  <button
-                    type="button"
-                    className="btn-danger inline-flex items-center gap-1 text-xs"
-                    onClick={() => removeSpecial(i)}
-                  >
-                    <FiX size={12} />
-                  </button>
-                </div>
-              ) : null
-            )
-          )}
-        </div>
-
-        {/* Mapato kwa idara */}
-        <div className="mt-4">
-          <div className="text-xs font-semibold text-emerald-800 mb-2">
-            Mapato kwa Akaunti za Kanisa (Vijana, Shemasi, Huduma, BK...)
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {manualDepts.map((a) => (
-              <div key={a.id} className="flex items-center gap-2">
-                <span className="text-xs flex-1 text-slate-700">{a.name}</span>
-                <input
-                  type="number"
-                  className="input w-28"
-                  value={f.dept_incomes[a.id] || ""}
-                  onChange={(e) => setDeptIncome(a.id, Number(e.target.value))}
-                  placeholder="0"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Jumla B */}
-        <div className="mt-3 pt-3 border-t border-emerald-200 flex justify-between text-sm">
-          <span className="font-semibold text-emerald-900">JUMLA (Kanisa)</span>
-          <span className="font-bold text-emerald-900">{money(jumlaKanisa)}</span>
-        </div>
-      </div>
-
-      {/* ============================================================
-          C: SALIO / BENKI
-         ============================================================ */}
-      <div className="card">
-        <h2 className="text-sm font-bold text-slate-800 mb-3">
-          C: JUMLA KUU NA SALIO
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-          <div className="bg-brand-50 rounded-lg p-3 border border-brand-200">
-            <div className="text-xs text-brand-700">JUMLA KUU (A + B)</div>
-            <div className="text-xl font-bold text-brand-900 mt-1">
-              {money(jumlaYote)}
-            </div>
-          </div>
-
-          <Field label="Salio Pungufu / Zidio">
-            <input
-              type="number"
-              className="input"
-              value={f.salio_pungufu_zidio || ""}
-              onChange={(e) => set("salio_pungufu_zidio", Number(e.target.value))}
-            />
-          </Field>
-
-          <Field label="Benki iliyopokelewa">
-            <input
-              className="input"
-              value={f.bank_name}
-              onChange={(e) => set("bank_name", e.target.value)}
-              placeholder="CRDB"
-            />
-          </Field>
-        </div>
-
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={f.deposited}
-            onChange={(e) => set("deposited", e.target.checked)}
-          />
-          Pesa iliyotumwa Jimbo (Amana)
-        </label>
-      </div>
-
-      {/* ============================================================
-          SAHIHI
-         ============================================================ */}
-      <div className="card">
-        <h2 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
-          <FiUser size={16} /> Sahihi za Fomu
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <Field label="Mhazini wa Kanisa">
-            <input
-              className="input"
-              value={f.mhazini_name}
-              onChange={(e) => set("mhazini_name", e.target.value)}
-              placeholder="ZILPA DANIEL"
-            />
-          </Field>
-
-          <Field label="Mzee wa Kanisa">
-            <input
-              className="input"
-              value={f.mzee_kanisa_name}
-              onChange={(e) => set("mzee_kanisa_name", e.target.value)}
-            />
-          </Field>
-
-          <Field label="Mchungaji wa Mtaa">
-            <input
-              className="input"
-              value={f.mchungaji_mtaa_name}
-              onChange={(e) => set("mchungaji_mtaa_name", e.target.value)}
-              placeholder="PAUL NKIMBO"
-            />
-          </Field>
-        </div>
-      </div>
-
-      {/* ACTIONS */}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => nav("/entries")} className="btn">
-          Ghairi
-        </button>
-
-        {/* Hifadhi tu (bila preview) */}
-        <button
-          type="button"
-          onClick={() => save(false)}
-          disabled={saving}
-          className="btn inline-flex items-center gap-2 disabled:opacity-50"
-        >
-          {saving ? (
-            <>
-              <FiLoader className="animate-spin" size={16} /> Inahifadhi...
-            </>
-          ) : (
-            <>
-              <FiSave size={16} /> Hifadhi
-            </>
-          )}
-        </button>
-
-        {/* Hifadhi & Preview → inaenda /entries/:id/report */}
-        <button
-          type="button"
-          onClick={() => save(true)}
-          disabled={saving}
-          className="btn-primary inline-flex items-center gap-2 disabled:opacity-50"
-        >
-          {saving ? (
-            <>
-              <FiLoader className="animate-spin" size={16} /> Inahifadhi...
-            </>
-          ) : (
-            <>
-              <FiEye size={16} /> Hifadhi &amp; Preview
-            </>
-          )}
-        </button>
+        </table>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 // ============================================================
-// BudgetTracking.tsx
+// src/pages/budget/BudgetTracking.tsx
 // Ufuatiliaji wa Bajeti - backend driven
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
@@ -23,11 +23,13 @@ import {
 } from "react-icons/fi";
 
 import { money } from "../../lib/format";
+import { useAuth } from "../../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../../lib/aut";
 import {
   fetchBudgets,
   fetchDepartments,
   fetchExpenses,
-  fetchChurches,
+  
   updateBudget,
   type Budget,
   type Department,
@@ -86,6 +88,9 @@ function getErrorMessage(error: unknown, fallback: string): string {
 // MAIN
 // ------------------------------------------------------------
 export default function BudgetTracking() {
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
+
   const [churches, setChurches] = useState<
     { id: string; name: string; code: string }[]
   >([]);
@@ -107,10 +112,8 @@ export default function BudgetTracking() {
   const [deleteTarget, setDeleteTarget] = useState<BudgetReport | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const churchId =
-    localStorage.getItem("lcts:activeChurchId") ||
-    new URLSearchParams(window.location.search).get("church") ||
-    "";
+  // AUTO church ID
+  const [churchId, setChurchId] = useState<string>("");
 
   const year = String(
     new URLSearchParams(window.location.search).get("year") ||
@@ -126,20 +129,44 @@ export default function BudgetTracking() {
     setErr("");
 
     try {
-      const [cs, ds, bs] = await Promise.all([
-        fetchChurches(),
-        fetchDepartments(),
-        churchId ? fetchBudgets(churchId, Number(year)) : Promise.resolve([]),
-      ]);
-
+      // 1. Churches filtered kwa role
+      const churchParams = getChurchFilterParams(user);
+      const cRes = await api.get("/churches/", { params: churchParams });
+      const cs: { id: string; name: string; code: string }[] = Array.isArray(
+        cRes.data
+      )
+        ? cRes.data
+        : cRes.data?.results ?? [];
       setChurches(cs);
+
+      // 2. AUTO church ID
+      let cid = churchId;
+      if (cs.length > 0) {
+        if (mchungaji) {
+          const exists = cs.find((c) => c.id === churchId);
+          if (!exists) {
+            cid = cs[0].id;
+            setChurchId(cid);
+          }
+        } else {
+          const own = cs.find((c) => c.id === user?.church);
+          cid = own?.id ?? cs[0].id;
+          setChurchId(cid);
+        }
+      }
+
+      // 3. Departments
+      const ds = await fetchDepartments();
       setDepartments(ds);
 
+      // 4. Budget kwa kanisa hilo
+      const bs = cid ? await fetchBudgets(cid, Number(year)) : [];
       const currentBudget = bs.find((b) => b.year === Number(year)) || null;
       setBudget(currentBudget);
 
-      if (churchId) {
-        const ex = await fetchExpenses(churchId, year);
+      // 5. Expenses
+      if (cid) {
+        const ex = await fetchExpenses(cid, year);
         setExpenses(ex.filter((e) => String(e.date).startsWith(year)));
       } else {
         setExpenses([]);
@@ -153,9 +180,10 @@ export default function BudgetTracking() {
   };
 
   useEffect(() => {
-    load();
+    if (authLoading || !user) return;
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [churchId, year]);
+  }, [authLoading, user?.id, year]);
 
   const church = useMemo(
     () => churches.find((c) => c.id === churchId) || churches[0],
@@ -225,7 +253,6 @@ export default function BudgetTracking() {
     setSaving(true);
     setErr("");
     try {
-      // Build the full items array (backend replaces all items on PATCH).
       const itemsMap: Record<string, number> = {};
       budget.items.forEach((it) => {
         itemsMap[it.department] = Number(it.amount);
@@ -267,12 +294,6 @@ export default function BudgetTracking() {
     setDeleting(true);
     setErr("");
     try {
-      // Delete the whole budget for the year.
-      // If you want per-department delete instead, replace this block with:
-      //   const items = budget.items
-      //     .filter((it) => it.department !== deleteTarget.id)
-      //     .map((it) => ({ department: it.department, amount: Number(it.amount) }));
-      //   await updateBudget(budget.id, { items });
       await api.delete(`/budgets/${budget.id}/`);
       setDeleteTarget(null);
       await load(true);
@@ -439,10 +460,7 @@ export default function BudgetTracking() {
         pagebreak: { mode: ["avoid-all", "css", "legacy"] },
       };
 
-      await html2pdf()
-        .set(options as never)
-        .from(container)
-        .save();
+      await html2pdf().set(options as never).from(container).save();
     } catch (error) {
       console.error("Budget PDF download error:", error);
       alert(
@@ -459,7 +477,7 @@ export default function BudgetTracking() {
   // ------------------------------------------------------------
   // loading
   // ------------------------------------------------------------
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -740,9 +758,7 @@ export default function BudgetTracking() {
                   </td>
                   <td
                     className={`p-3 text-right font-bold whitespace-nowrap ${
-                      totalBalance < 0
-                        ? "text-red-700"
-                        : "text-emerald-700"
+                      totalBalance < 0 ? "text-red-700" : "text-emerald-700"
                     }`}
                   >
                     {money(totalBalance)}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   FiArrowLeft, FiSave, FiLoader, FiAlertCircle, FiInfo,
-  FiClipboard,  FiPaperclip, 
+  FiClipboard, FiPaperclip, FiLock,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
 import Field from "../../components/Field";
@@ -24,6 +24,15 @@ type Department = {
   is_auto_sadaka: boolean;
 };
 
+type Me = {
+  id: string;
+  username: string;
+  role?: string;
+  church?: string | null;
+  church_name?: string | null;
+  is_superuser?: boolean;
+};
+
 type Attachments = {
   signed_form: boolean;
   quotations: boolean;
@@ -42,6 +51,14 @@ type RequisitionForm = {
   needed_by: string;
   attachments: Attachments;
 };
+
+const PASTOR_ROLES = new Set(["pastor", "mchungaji", "admin", "superadmin"]);
+
+function isPastorOrAdmin(me: Me | null): boolean {
+  if (!me) return false;
+  if (me.is_superuser) return true;
+  return !!me.role && PASTOR_ROLES.has(me.role);
+}
 
 // ============================================================
 // EMPTY FORM
@@ -69,6 +86,9 @@ const emptyForm = (churchId: string): RequisitionForm => ({
 export default function RequisitionNew() {
   const nav = useNavigate();
 
+  const [me, setMe] = useState<Me | null>(null);
+  const [meLoaded, setMeLoaded] = useState(false);
+
   const [churches, setChurches] = useState<Church[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,25 +96,50 @@ export default function RequisitionNew() {
   const [err, setErr] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const [activeChurchId, setActiveChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
+  const [f, setF] = useState<RequisitionForm>(emptyForm(""));
 
-  const [f, setF] = useState<RequisitionForm>(emptyForm(activeChurchId));
+  const pastor = isPastorOrAdmin(me);
 
   // ============================================================
-  // LOAD
+  // LOAD ME
   // ============================================================
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await api.get("/auth/me/");
+        if (cancelled) return;
+        setMe(data as Me);
+      } catch {
+        if (cancelled) return;
+        setMe(null);
+      } finally {
+        if (!cancelled) setMeLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // ============================================================
+  // LOAD DATA
+  // ============================================================
+  useEffect(() => {
+    if (!meLoaded) return;
+    let cancelled = false;
+
     const load = async () => {
       setLoading(true);
       setErr("");
       setWarnings([]);
 
+      const churchesUrl = isPastorOrAdmin(me) ? "/churches/" : "/churches/?mine=1";
+
       const [c, d] = await Promise.allSettled([
-        api.get("/churches/"),
+        api.get(churchesUrl),
         api.get("/departments/"),
       ]);
+
+      if (cancelled) return;
 
       const warns: string[] = [];
 
@@ -104,9 +149,18 @@ export default function RequisitionNew() {
           : c.value.data?.results || [];
         setChurches(list);
 
-        const chId = activeChurchId || list[0]?.id || "";
+        // Church ya mtumiaji:
+        // - Mchungaji: activeChurchId (localStorage) au ya kwanza
+        // - Wengine: me.church (lazima)
+        let chId = "";
+        if (isPastorOrAdmin(me)) {
+          const stored = localStorage.getItem("lcts:activeChurchId") || "";
+          chId = stored || list[0]?.id || "";
+        } else {
+          chId = me?.church || list[0]?.id || "";
+        }
+
         if (chId) {
-          setActiveChurchId(chId);
           setF((prev) => ({ ...prev, church: chId }));
         }
       } else {
@@ -133,8 +187,9 @@ export default function RequisitionNew() {
       setLoading(false);
     };
     load();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [meLoaded, me]);
 
   // ============================================================
   // HELPERS
@@ -209,11 +264,31 @@ export default function RequisitionNew() {
   // ============================================================
   // LOADING
   // ============================================================
-  if (loading) {
+  if (!meLoaded || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
         Inapakia fomu...
+      </div>
+    );
+  }
+
+  // ============================================================
+  // NO CHURCH
+  // ============================================================
+  if (!pastor && me && !me.church) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
+        <FiLock size={40} className="mx-auto mb-2 text-slate-300" />
+        <p className="text-sm font-medium text-slate-700">
+          Akaunti yako haijaunganishwa na kanisa.
+        </p>
+        <p className="text-xs mt-1">
+          Tafadhali wasiliana na Mchungaji au Admin ili uunganishe na kanisa lako.
+        </p>
+        <Link to="/requisitions" className="btn mt-4 inline-block">
+          Rudi kwenye maombi
+        </Link>
       </div>
     );
   }
@@ -241,6 +316,11 @@ export default function RequisitionNew() {
           <h1 className="page-title mb-0">Ombi Jipya</h1>
           <p className="text-sm text-slate-500">
             {activeChurch?.name || "Chagua kanisa"}
+            {!pastor && (
+              <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <FiLock size={10} /> Kanisa lako tu
+              </span>
+            )}
           </p>
         </div>
       </div>
@@ -268,22 +348,33 @@ export default function RequisitionNew() {
 
       {/* FORM */}
       <div className="card grid grid-cols-1 md:grid-cols-2 gap-3">
-        <Field label="Kanisa *">
-          <select
-            className="input"
-            value={f.church}
-            onChange={(e) => {
-              set("church", e.target.value);
-              setActiveChurchId(e.target.value);
-              localStorage.setItem("lcts:activeChurchId", e.target.value);
-            }}
-          >
-            <option value="">— Chagua Kanisa —</option>
-            {churches.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
-            ))}
-          </select>
-        </Field>
+        {/* Church: dropdown kwa Mchungaji tu; wengine wanaona jina la kanisa lao */}
+        {pastor ? (
+          <Field label="Kanisa *">
+            <select
+              className="input"
+              value={f.church}
+              onChange={(e) => {
+                set("church", e.target.value);
+                localStorage.setItem("lcts:activeChurchId", e.target.value);
+              }}
+            >
+              <option value="">— Chagua Kanisa —</option>
+              {churches.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Kanisa">
+            <div className="input bg-slate-50 text-slate-700 flex items-center gap-2 cursor-not-allowed">
+              <FiLock size={12} className="text-slate-400" />
+              <span>{activeChurch?.name || me?.church_name || "—"}</span>
+            </div>
+          </Field>
+        )}
 
         <Field label="Tarehe *">
           <input
@@ -349,11 +440,13 @@ export default function RequisitionNew() {
 
       {/* AMOUNT INFO */}
       {f.amount > 0 && (
-        <div className={`flex items-start gap-2 text-sm px-3 py-2 rounded-lg border ${
-          needQuotes
-            ? "bg-amber-50 text-amber-800 border-amber-200"
-            : "bg-brand-50 text-brand-800 border-brand-200"
-        }`}>
+        <div
+          className={`flex items-start gap-2 text-sm px-3 py-2 rounded-lg border ${
+            needQuotes
+              ? "bg-amber-50 text-amber-800 border-amber-200"
+              : "bg-brand-50 text-brand-800 border-brand-200"
+          }`}
+        >
           <FiInfo size={16} className="mt-0.5 shrink-0" />
           <span>
             Kiasi: <b>{money(f.amount)}</b>.{" "}

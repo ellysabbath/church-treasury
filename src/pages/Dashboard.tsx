@@ -1,3 +1,6 @@
+// ============================================================
+// src/pages/Dashboard.tsx
+// ============================================================
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -20,6 +23,8 @@ import { FaCampground } from "react-icons/fa6";
 import { FaCashRegister } from "react-icons/fa";
 
 import { api } from "../lib/api";
+import { useAuth } from "../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../lib/aut";
 
 import StatCard from "../components/StatCard";
 import { currentMonth } from "../lib/compute";
@@ -108,12 +113,15 @@ function extractList<T>(data: unknown): T[] {
 // MAIN
 // ============================================================
 export default function Dashboard() {
-  
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
 
   const [churches, setChurches] = useState<Church[]>([]);
   const [allEntries, setAllEntries] = useState<Entry[]>([]);
   const [allExpenses, setAllExpenses] = useState<Expense[]>([]);
 
+  // Kwa Mchungaji: kanisa la kwanza la mtaa wake (auto)
+  // Kwa wengine: kanisa lao pekee (auto)
   const [activeChurchId, setActiveChurchId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -136,22 +144,39 @@ export default function Dashboard() {
     setWarnings([]);
 
     try {
+      // Filter churches kwa role:
+      // - Mchungaji: mtaa wake (makanisa yote)
+      // - Wengine: kanisa lao pekee
+      const churchParams = getChurchFilterParams(user);
+
       const [cRes, eRes, expRes] = await Promise.allSettled([
-        api.get("/churches/"),
+        api.get("/churches/", { params: churchParams }),
         api.get("/entries/"),
         api.get("/expenses/"),
       ]);
 
       const warns: string[] = [];
+      let loadedChurches: Church[] = [];
 
       // CHURCHES
       if (cRes.status === "fulfilled") {
-        const list = extractList<Church>(cRes.value.data);
-        setChurches(list);
+        loadedChurches = extractList<Church>(cRes.value.data);
+        setChurches(loadedChurches);
 
-        // Chagua church ya kwanza kama activeChurchId haipo
-        if (list.length > 0 && !list.find((x) => x.id === activeChurchId)) {
-          setActiveChurchId(list[0].id);
+        // AUTO-SELECT:
+        // - Mchungaji: chagua la kwanza kiotomatiki (au la kwanza kama activeChurchId haipo)
+        // - Wengine: kanisa lao pekee
+        if (loadedChurches.length > 0) {
+          if (mchungaji) {
+            const exists = loadedChurches.find((x) => x.id === activeChurchId);
+            if (!exists) {
+              setActiveChurchId(loadedChurches[0].id);
+            }
+          } else {
+            // Wasio Mchungaji — lazima iwe user.church
+            const own = loadedChurches.find((x) => x.id === user?.church);
+            setActiveChurchId(own?.id ?? loadedChurches[0].id);
+          }
         }
       } else {
         setChurches([]);
@@ -185,9 +210,11 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) return;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authLoading, user?.id]);
 
   // ============================================================
   // ACTIVE CHURCH
@@ -334,7 +361,7 @@ export default function Dashboard() {
   // ============================================================
   // LOADING / NO CHURCH
   // ============================================================
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -350,13 +377,19 @@ export default function Dashboard() {
         <div className="font-semibold text-slate-700 mb-1">
           Hakuna kanisa bado
         </div>
-        <p className="text-sm mb-4">Ongeza kanisa la kwanza kuanza.</p>
-        <Link
-          to="/churches"
-          className="btn-primary inline-flex items-center gap-1.5"
-        >
-          <FiPlusCircle size={16} /> Ongeza Kanisa
-        </Link>
+        <p className="text-sm mb-4">
+          {mchungaji
+            ? "Hakuna makanisa kwenye mtaa wako bado."
+            : "Kanisa lako halijaunganishwa. Wasiliana na msimamizi."}
+        </p>
+        {mchungaji && (
+          <Link
+            to="/churches"
+            className="btn-primary inline-flex items-center gap-1.5"
+          >
+            <FiPlusCircle size={16} /> Ongeza Kanisa
+          </Link>
+        )}
       </div>
     );
   }
@@ -430,33 +463,21 @@ export default function Dashboard() {
         >
           <FiTrendingDown size={15} /> Matumizi Mapya
         </Link>
-        <Link
-          to="/statement"
-          className="btn inline-flex items-center gap-1.5"
-        >
+        <Link to="/statement" className="btn inline-flex items-center gap-1.5">
           <FiFileText size={15} /> Financial Statement
         </Link>
-        <Link
-          to="/reports/sec"
-          className="btn inline-flex items-center gap-1.5"
-        >
+        <Link to="/reports/sec" className="btn inline-flex items-center gap-1.5">
           <FiBarChart2 size={15} /> SEC Monthly
         </Link>
       </div>
 
-      {/* ============================================================
-          A: SEC BREAKDOWN CARDS
-         ============================================================ */}
+      {/* A: SEC BREAKDOWN CARDS */}
       <div>
         <h2 className="text-xs font-bold text-brand-800 uppercase mb-2">
           A: Pesa ya Amana (Jimbo)
         </h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard
-            label="Zaka (SEC)"
-            value={money(sec.tithe)}
-            tone="blue"
-          />
+          <StatCard label="Zaka (SEC)" value={money(sec.tithe)} tone="blue" />
           <StatCard
             label="58% Sadaka (SEC)"
             value={money(sec.sadaka58)}
@@ -475,9 +496,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ============================================================
-          B: KANISA BREAKDOWN CARDS
-         ============================================================ */}
+      {/* B: KANISA BREAKDOWN CARDS */}
       <div>
         <h2 className="text-xs font-bold text-emerald-800 uppercase mb-2">
           B: Pesa ya Kanisa (Local)
@@ -506,9 +525,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ============================================================
-          GRAND TOTAL + COMPARISON
-         ============================================================ */}
+      {/* GRAND TOTAL + COMPARISON */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="md:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
           <div className="text-sm text-slate-500">C: Jumla Kuu (A + B)</div>
@@ -561,16 +578,12 @@ export default function Dashboard() {
             ) : (
               <FiMinus size={14} />
             )}
-            {diff === 0
-              ? "Hakuna mabadiliko"
-              : `${Math.abs(pct).toFixed(1)}%`}
+            {diff === 0 ? "Hakuna mabadiliko" : `${Math.abs(pct).toFixed(1)}%`}
           </div>
         </div>
       </div>
 
-      {/* ============================================================
-          INCOME / EXPENSE / COUNT
-         ============================================================ */}
+      {/* INCOME / EXPENSE / COUNT */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
@@ -598,9 +611,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ============================================================
-          BREAKDOWN BARS — A
-         ============================================================ */}
+      {/* BREAKDOWN BARS — A */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
         <h2 className="font-semibold text-slate-800 text-sm">
           Mgawanyo wa Amana (A)
@@ -635,9 +646,7 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* ============================================================
-          BREAKDOWN BARS — B
-         ============================================================ */}
+      {/* BREAKDOWN BARS — B */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
         <h2 className="font-semibold text-slate-800 text-sm">
           Mgawanyo wa Kanisa (B)

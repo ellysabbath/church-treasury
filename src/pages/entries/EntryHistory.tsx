@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   FiClock, FiCalendar, FiRefreshCw, FiLoader, FiAlertCircle,
   FiInfo, FiArrowLeft, FiInbox, FiEye, FiCheckCircle, FiXCircle,
+  FiLock,
 } from "react-icons/fi";
 
 import { api } from "../../lib/api";
@@ -32,6 +33,15 @@ type Entry = {
   jumla_yote: string | number;
 };
 
+type Me = {
+  id: string;
+  username: string;
+  role?: string;
+  church?: string | null;
+  church_name?: string | null;
+  is_superuser?: boolean;
+};
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -50,6 +60,9 @@ function formatMoney(value: string | number): string {
 
 function getErrorMessage(error: unknown): string {
   const err = error as any;
+  const status = err?.response?.status;
+  if (status === 403) return "Huna ruhusa ya kuona taarifa hizi.";
+  if (status === 404) return "Taarifa hazipo.";
   return err?.response?.data?.detail || err?.message || "Imeshindwa kupakia historia.";
 }
 
@@ -66,10 +79,30 @@ async function safeGet<T>(url: string, config?: any): Promise<T[]> {
   }
 }
 
+async function safeGetOne<T>(url: string): Promise<T | null> {
+  try {
+    const { data } = await api.get(url);
+    return data as T;
+  } catch {
+    return null;
+  }
+}
+
+const PASTOR_ROLES = new Set(["pastor", "mchungaji", "admin", "superadmin"]);
+
+function isPastorOrAdmin(me: Me | null): boolean {
+  if (!me) return false;
+  if (me.is_superuser) return true;
+  return !!me.role && PASTOR_ROLES.has(me.role);
+}
+
 // ============================================================
 // MAIN
 // ============================================================
 export default function EntryHistory() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [meLoaded, setMeLoaded] = useState(false);
+
   const [churches, setChurches] = useState<Church[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,8 +114,29 @@ export default function EntryHistory() {
   );
   const [m, setM] = useState("");
 
+  const pastor = isPastorOrAdmin(me);
+
+  // ---------------- LOAD ME ----------------
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const data = await safeGetOne<Me>("/auth/me/");
+      if (cancelled) return;
+      setMe(data);
+      setMeLoaded(true);
+
+      // Kama si Mchungaji na ana church, lazima activeChurchId iwe yake
+      if (data && !isPastorOrAdmin(data) && data.church) {
+        setActiveChurchId(data.church);
+        localStorage.setItem("lcts:activeChurchId", data.church);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // ---------------- LOAD ----------------
   const load = async (silent = false) => {
+    if (!meLoaded) return;
     if (silent) setRefreshing(true);
     else setLoading(true);
 
@@ -90,12 +144,15 @@ export default function EntryHistory() {
     setWarnings([]);
 
     const params: Record<string, string> = {};
+    // Mchungaji anaweza kuchagua church; wengine church yao tu
     if (activeChurchId) params.church = activeChurchId;
     if (m) params.month = m;
 
     try {
+      // Churches: Mchungaji anaweza kuona zote; wengine wanaona yao tu
+      const churchesUrl = pastor ? "/churches/" : "/churches/?mine=1";
       const [churchResult, entryResult] = await Promise.allSettled([
-        safeGet<Church>("/churches/"),
+        safeGet<Church>(churchesUrl),
         safeGet<Entry>("/entries/", { params }),
       ]);
 
@@ -132,9 +189,9 @@ export default function EntryHistory() {
   };
 
   useEffect(() => {
-    void load();
+    if (meLoaded) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeChurchId, m]);
+  }, [activeChurchId, m, meLoaded]);
 
   // ---------------- COMPUTED ----------------
   const activeChurch = useMemo(
@@ -161,11 +218,29 @@ export default function EntryHistory() {
   }, [filtered]);
 
   // ---------------- LOADING ----------------
-  if (loading && churches.length === 0) {
+  if (!meLoaded || (loading && churches.length === 0)) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
         Inapakia historia...
+      </div>
+    );
+  }
+
+  // ---------------- NO CHURCH ----------------
+  if (!pastor && me && !me.church) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
+        <FiLock size={40} className="mx-auto mb-2 text-slate-300" />
+        <p className="text-sm font-medium text-slate-700">
+          Akaunti yako haijaunganishwa na kanisa.
+        </p>
+        <p className="text-xs mt-1">
+          Tafadhali wasiliana na Mchungaji au Admin ili uunganishe na kanisa lako.
+        </p>
+        <Link to="/entries" className="btn mt-4 inline-block">
+          Rudi kwenye maingizo
+        </Link>
       </div>
     );
   }
@@ -192,11 +267,34 @@ export default function EntryHistory() {
             <h1 className="page-title mb-0">Historia ya Maingizo</h1>
             <p className="text-sm text-slate-500">
               {activeChurch?.name || "Kanisa"} · {filtered.length} rekodi
+              {!pastor && (
+                <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <FiLock size={10} /> Kanisa lako tu
+                </span>
+              )}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* CHURCH SELECTOR — Mchungaji tu */}
+          {pastor && churches.length > 1 && (
+            <select
+              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm text-slate-700 outline-none"
+              value={activeChurchId}
+              onChange={(e) => {
+                setActiveChurchId(e.target.value);
+                localStorage.setItem("lcts:activeChurchId", e.target.value);
+              }}
+            >
+              {churches.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1">
             <FiCalendar className="text-slate-400" size={14} />
             <input
@@ -264,7 +362,10 @@ export default function EntryHistory() {
       {filtered.length === 0 ? (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-10 text-center text-slate-500">
           <FiInbox size={40} className="mx-auto mb-2 text-slate-300" />
-          <p className="text-sm">Hakuna maingizo yaliyorekodiwa.</p>
+          <p className="text-sm">
+            Hakuna maingizo yaliyorekodiwa
+            {activeChurch ? ` kwa ${activeChurch.name}` : ""}.
+          </p>
           <Link to="/entries/new" className="btn-primary mt-4 inline-flex items-center gap-1">
             + Ongeza Ingizo la Kwanza
           </Link>

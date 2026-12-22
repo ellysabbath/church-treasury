@@ -1,11 +1,25 @@
+// ============================================================
+// src/pages/budget/BudgetList.tsx
+// ============================================================
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  FiTarget, FiPlus, FiRefreshCw, FiLoader, FiAlertCircle,
-  FiInfo, FiInbox, FiCalendar, FiBriefcase, FiFileText,
-  FiEye, FiDollarSign,
+  FiTarget,
+  FiPlus,
+  FiRefreshCw,
+  FiLoader,
+  FiAlertCircle,
+  FiInfo,
+  FiInbox,
+  FiCalendar,
+  FiBriefcase,
+  FiFileText,
+  FiEye,
+  FiDollarSign,
 } from "react-icons/fi";
 import { api } from "../../lib/api";
+import { useAuth } from "../../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../../lib/aut";
 import { money } from "../../lib/format";
 
 // ============================================================
@@ -56,15 +70,27 @@ async function safeGet<T>(url: string, config?: any): Promise<T[]> {
 // STATUS CONFIG
 // ============================================================
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  DRAFT: { label: "Rasimu", color: "bg-slate-50 text-slate-700 border-slate-200" },
-  APPROVED: { label: "Imeidhinishwa", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  LOCKED: { label: "Imefungwa", color: "bg-brand-50 text-brand-700 border-brand-200" },
+  DRAFT: {
+    label: "Rasimu",
+    color: "bg-slate-50 text-slate-700 border-slate-200",
+  },
+  APPROVED: {
+    label: "Imeidhinishwa",
+    color: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  LOCKED: {
+    label: "Imefungwa",
+    color: "bg-brand-50 text-brand-700 border-brand-200",
+  },
 };
 
 // ============================================================
 // MAIN
 // ============================================================
 export default function BudgetList() {
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
+
   const [churches, setChurches] = useState<Church[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,9 +98,9 @@ export default function BudgetList() {
   const [err, setErr] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const [activeChurchId, setActiveChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
+  // AUTO: Mchungaji → kanisa la kwanza la mtaa wake
+  //       Wengine → user.church
+  const [activeChurchId, setActiveChurchId] = useState<string>("");
 
   // ============================================================
   // LOAD
@@ -85,43 +111,52 @@ export default function BudgetList() {
     setErr("");
     setWarnings([]);
 
-    const params: any = {};
-    if (activeChurchId) params.church = activeChurchId;
+    try {
+      // 1. Churches — filtered kwa role
+      const churchParams = getChurchFilterParams(user);
+      const churchList = await safeGet<Church>("/churches/", {
+        params: churchParams,
+      });
+      setChurches(churchList);
 
-    const [c, b] = await Promise.allSettled([
-      safeGet<Church>("/churches/"),
-      safeGet<Budget>("/budgets/", { params }),
-    ]);
-
-    const warns: string[] = [];
-
-    if (c.status === "fulfilled") {
-      setChurches(c.value);
-      if (!activeChurchId && c.value.length > 0) {
-        const first = c.value[0].id;
-        setActiveChurchId(first);
-        localStorage.setItem("lcts:activeChurchId", first);
+      // 2. AUTO-SELECT church
+      let churchId = activeChurchId;
+      if (churchList.length > 0) {
+        if (mchungaji) {
+          // Mchungaji: la kwanza kama halipo kwenye list
+          const exists = churchList.find((c) => c.id === activeChurchId);
+          if (!exists) {
+            churchId = churchList[0].id;
+            setActiveChurchId(churchId);
+          }
+        } else {
+          // Wengine: kanisa lao pekee
+          const own = churchList.find((c) => c.id === user?.church);
+          churchId = own?.id ?? churchList[0].id;
+          setActiveChurchId(churchId);
+        }
       }
-    } else {
-      setChurches([]);
-      warns.push("Makanisa hayakupatikana.");
-    }
 
-    if (b.status === "fulfilled") setBudgets(b.value);
-    else {
-      setBudgets([]);
-      warns.push("Bajeti hazikupatikana.");
+      // 3. Budgets kwa kanisa hilo
+      const budgetList = churchId
+        ? await safeGet<Budget>("/budgets/", { params: { church: churchId } })
+        : [];
+      setBudgets(budgetList);
+    } catch (e) {
+      console.error("[BudgetList] load error:", e);
+      setErr("Imeshindwa kupakia bajeti.");
+      setWarnings(["Baadhi ya data haikupatikana."]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-
-    if (warns.length) setWarnings(warns);
-    setLoading(false);
-    setRefreshing(false);
   };
 
   useEffect(() => {
-    load();
+    if (authLoading || !user) return;
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeChurchId]);
+  }, [authLoading, user?.id]);
 
   // ============================================================
   // COMPUTE
@@ -132,7 +167,10 @@ export default function BudgetList() {
   );
 
   const years = useMemo(
-    () => Array.from(new Set(budgets.map((b) => String(b.year)))).sort().reverse(),
+    () =>
+      Array.from(new Set(budgets.map((b) => String(b.year))))
+        .sort()
+        .reverse(),
     [budgets]
   );
 
@@ -149,7 +187,7 @@ export default function BudgetList() {
   // ============================================================
   // LOADING
   // ============================================================
-  if (loading && churches.length === 0) {
+  if (authLoading || (loading && churches.length === 0)) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -182,7 +220,10 @@ export default function BudgetList() {
             disabled={refreshing}
             className="btn inline-flex items-center gap-1.5 text-xs"
           >
-            <FiRefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={14}
+              className={refreshing ? "animate-spin" : ""}
+            />
             Refresh
           </button>
           <Link
@@ -201,7 +242,9 @@ export default function BudgetList() {
           <div>
             <div className="font-semibold">Baadhi ya data haikupatikana:</div>
             <ul className="list-disc list-inside mt-1 text-xs">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
             </ul>
           </div>
         </div>
@@ -228,13 +271,17 @@ export default function BudgetList() {
             <div className="text-xs text-slate-500 flex items-center gap-1">
               <FiCalendar size={14} /> Miaka
             </div>
-            <div className="text-2xl font-bold mt-1 text-slate-800">{years.length}</div>
+            <div className="text-2xl font-bold mt-1 text-slate-800">
+              {years.length}
+            </div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
             <div className="text-xs text-slate-500 flex items-center gap-1">
               <FiFileText size={14} /> Bajeti
             </div>
-            <div className="text-2xl font-bold mt-1 text-slate-800">{budgets.length}</div>
+            <div className="text-2xl font-bold mt-1 text-slate-800">
+              {budgets.length}
+            </div>
           </div>
         </div>
       )}

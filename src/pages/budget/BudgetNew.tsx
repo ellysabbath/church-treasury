@@ -12,6 +12,8 @@ import {
 } from "react-icons/fi";
 
 import { api } from "../../lib/api";
+import { useAuth } from "../../lib/AuthContext";
+import { isMchungaji, getChurchFilterParams } from "../../lib/aut";
 import {
   fetchBudgets,
   createBudget,
@@ -62,14 +64,16 @@ function getErrorMessage(error: unknown, fallback: string): string {
 // ------------------------------------------------------------
 export default function BudgetNew() {
   const nav = useNavigate();
+  const { user, loading: authLoading } = useAuth();
+  const mchungaji = isMchungaji(user);
 
   const [churches, setChurches] = useState<Church[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
 
-  const [churchId, setChurchId] = useState<string>(
-    () => localStorage.getItem("lcts:activeChurchId") || ""
-  );
+  // AUTO: Mchungaji → la kwanza la mtaa wake
+  //       Wengine → user.church
+  const [churchId, setChurchId] = useState<string>("");
   const [year, setYear] = useState<string>(
     String(new Date().getFullYear() + 1)
   );
@@ -85,12 +89,15 @@ export default function BudgetNew() {
   // LOAD churches + departments
   // ------------------------------------------------------------
   useEffect(() => {
+    if (authLoading || !user) return;
+
     (async () => {
       setLoading(true);
       setErr("");
       try {
+        const churchParams = getChurchFilterParams(user);
         const [cRes, dRes] = await Promise.all([
-          api.get("/churches/"),
+          api.get("/churches/", { params: churchParams }),
           api.get("/departments/"),
         ]);
 
@@ -100,9 +107,14 @@ export default function BudgetNew() {
         setChurches(cs);
         setDepartments(ds);
 
-        if (!churchId && cs.length > 0) {
-          setChurchId(cs[0].id);
-          localStorage.setItem("lcts:activeChurchId", cs[0].id);
+        // AUTO-SELECT
+        if (cs.length > 0) {
+          if (mchungaji) {
+            setChurchId(cs[0].id);
+          } else {
+            const own = cs.find((c) => c.id === user.church);
+            setChurchId(own?.id ?? cs[0].id);
+          }
         }
       } catch (error: unknown) {
         setErr(getErrorMessage(error, "Imeshindwa kupakia data."));
@@ -111,7 +123,7 @@ export default function BudgetNew() {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authLoading, user?.id]);
 
   // ------------------------------------------------------------
   // LOAD budgets for selected church / year
@@ -248,7 +260,7 @@ export default function BudgetNew() {
   // ------------------------------------------------------------
   // LOADING
   // ------------------------------------------------------------
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500">
         <FiLoader className="animate-spin mr-2" size={20} />
@@ -278,23 +290,13 @@ export default function BudgetNew() {
       )}
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block">
+        {/* Kanisa — hakuna select, auto-load */}
+        <div className="block">
           <span className="text-xs text-slate-500">Kanisa</span>
-          <select
-            className="input"
-            value={churchId}
-            onChange={(e) => {
-              setChurchId(e.target.value);
-              localStorage.setItem("lcts:activeChurchId", e.target.value);
-            }}
-          >
-            {churches.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="input bg-slate-50 text-slate-700 cursor-not-allowed">
+            {churches.find((c) => c.id === churchId)?.name || "—"}
+          </div>
+        </div>
 
         <label className="block max-w-[140px]">
           <span className="text-xs text-slate-500">Mwaka</span>
